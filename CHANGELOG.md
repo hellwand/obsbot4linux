@@ -7,7 +7,7 @@ All notable changes to OBSBot4Linux. The format follows
 
 ### Fixed
 
-- Tiny 2 Lite: `preset.delete` sends only the delete frame the vendor app sends; the extra
+- Tiny 2 Lite: `preset.delete` sends only the delete frame, as the vendor app does; the extra
   cleared-settings frame (`0x3d84`) is no longer sent (#380).
 
 ## [1.0.1] - 2026-11-26
