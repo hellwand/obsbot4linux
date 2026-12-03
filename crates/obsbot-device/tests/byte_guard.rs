@@ -461,7 +461,7 @@ fn record() -> Vec<String> {
         rec(
             o,
             format!("presets::delete({slot})"),
-            presets::delete(slot, SEQ, SEQ + 1),
+            presets::delete(slot, SEQ),
         );
         rec(
             o,

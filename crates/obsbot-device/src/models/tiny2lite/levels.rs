@@ -380,7 +380,11 @@ pub const LEVELS: &[Row] = &[
     row("do:preset.save", Level::Captured, "capture 10"),
     row("do:preset.recall", Level::Captured, "capture 10"),
     row("do:preset.rename", Level::Captured, "capture 10"),
-    row("do:preset.delete", Level::Captured, "capture 10"),
+    row(
+        "do:preset.delete",
+        Level::Captured,
+        "capture 10; CS-2 capture F (2026-11-26)",
+    ),
     row("do:view.save", Level::Captured, "capture 11"),
     row("do:view.go", Level::Measured, "measured 2026-10-31 (#100)"),
     row("do:view.rename", Level::Captured, "capture 11"),
