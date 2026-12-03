@@ -678,7 +678,10 @@ factory_reset {confirm}
   outside the tilt range (−85, measured 2026-11-25, CAM-22), so these actions are
   `asleep: ignored`: the daemon reads `asleep` right before each of them (5.7), so one sent
   while the camera sleeps is refused with `asleep`; a pose read that still fails names the
-  pose (#328).
+  pose (#328). The camera reports `asleep: no` while its gimbal turns to the sleep pose and
+  again after a wake, so the live pose answer is checked too: byte 26 `0x41` (else `0x11`)
+  means the gimbal is turning to or from the sleep pose, and the action is refused without a
+  frame (measured 2026-12-03, #328; docs/field-ledger.md).
 - `preset.save` without `name` sends the preset and no name: no rename frame follows, and
   obsbot4linux invents no name (0.13.2 named it `Preset <slot + 1>`). The camera then
   reports the name of an unnamed preset as empty (`""`, measured 2026-11-25, CAM-35); the
