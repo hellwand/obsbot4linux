@@ -5,6 +5,16 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Known issues
+
+- Tiny 2 Lite: this replaces the 1.0.0 entry on #329 (a `zoom.factor` or `zoom.field_of_view`
+  write equal to the held value does nothing after the camera's own auto zoom). On 1.0.1, after
+  the camera's own auto zoom reached with `tracking.mode=close_up`, then `static`, `zoom.factor=1`
+  and `zoom.field_of_view=wide` each brought the camera back to zoom 1 and `wide` (measured; the
+  zoom reads up to 5 s late). The failure was seen once on 0.14, after OBSBOT Center had set an
+  AI close-up start state, and has not been reproduced on 1.0; that start state is still open
+  (Refs #329).
+
 ## [1.0.1] - 2026-11-26
 
 The visible fix (no stale target frame in Static) pairs with obsbot4linux-dux (widget) 1.0.1.
