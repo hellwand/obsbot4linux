@@ -5,6 +5,11 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+## [1.1.0-rc.1] - 2026-12-03
+
+This is a release candidate: it pairs with obsbot4linux-dux (widget) and adds the V4L2 controls
+for OBS (#66).
+
 ### Added
 
 - Tiny 2 Lite: tracking mode, field of view, HDR, exposure metering, mirror and LED brightness
