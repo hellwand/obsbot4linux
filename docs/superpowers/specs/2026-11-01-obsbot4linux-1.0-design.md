@@ -446,7 +446,7 @@ Rules:
 - **`unread`** is part of every state: the leaf paths that were never read since the device
   last became available (`null`; a group not read while asleep included), and those whose
   last read failed or was cut short, or that the model did not ask because its own condition
-  for the read does not hold (the target in `static`, 8.8) (they keep their last value). Their group is read again
+  for the read does not hold (the target in `static`, 8.8; gain and time while the exposure is automatic, 4.3) (they keep their last value). Their group is read again
   at its next tier tick while the camera is awake; at a wake, and for a `touched` group, 5.7
   ("Wake and retries") says when.
 - **Undecodable values.** A camera value the model cannot decode is published as the
@@ -561,9 +561,11 @@ Per group:
   picture and is not kept; after a manual gain is set, the gain read under automatic exposure
   stays at that value, not the automatic exposure's (measured 2026-11-26). The automatic
   exposure's gain read 4 to 64 in one run and 71 in another, above the range; the daemon
-  publishes such a read as it is. uvcvideo answers from the last value it read or wrote, so
-  the state shows the gain under automatic exposure as read at enumeration or written last
-  (#366). `exposure.time` and `exposure.gain` have the live topic `auto`. `exposure.compensation`: the camera's raw
+  publishes such a read as it is. While `exposure.mode` is `auto` the leaves are not read and
+  are in `unread` (4.2), because uvcvideo caches them (the camera answers GET_INFO without
+  auto-update) and even a fresh read did not follow the automatic exposure (measured
+  2026-12-03, #366); they are read again once the mode is `manual`, and keep their last value
+  meanwhile. They have no live topic. `exposure.compensation`: the camera's raw
   value 0–18, default 9; one step is 1/3 EV and 9 is 0 EV, so 0–18 is −3..+3 EV (measured
   2026-11-25, U-20). `exposure.anti_flicker`: values `off|50hz|60hz`, no `default`. The
   camera's 3 (automatic) was never read from the camera, nor could it be set (measured
@@ -611,8 +613,8 @@ Per group:
   (PX-U-19). Changing the pose or the mode rewrites the block and keeps them.
 
 Live topics of the Tiny 2 Lite: `pose` (`gimbal.pan`, `gimbal.tilt`), `target`
-(`tracking.target.box`), `auto` (`exposure.time`, `exposure.gain`,
-`image.white_balance.temperature`).
+(`tracking.target.box`), `auto` (`image.white_balance.temperature`; `exposure.time` and `exposure.gain` are not
+live, 4.3).
 
 Removed from the 0.13.2 output (no settable function is lost; section 9):
 
@@ -1413,7 +1415,9 @@ M4 is the first model that completes these steps.
   send table.
 - **Poll plan.** 1 s: the status block (asleep, tracking mode and the other status values),
   the on-air probe, and the target while the tracking mode is not `static` (in `static` the
-  target leaves are in `unread`: not asked, so not current). 1 s while a
+  target leaves are in `unread`: not asked, so not current). The group `uvc_exposure` (`exposure.time`,
+  `exposure.gain`, 5 s, read after `uvc`) is asked only while the exposure mode of the last `uvc`
+  read is `manual`; else its leaves are in `unread` (#366). 1 s while a
   connection subscribes `pose`, else
   5 s: the live pose. 5 s: the settings readbacks (tracking, framing, gestures, zoom,
   exposure, image, focus, audio, LED, sleep). 60 s: zone, hand, power-on, views.
@@ -2398,3 +2402,4 @@ on its own.
 | 123 | 2026-11-26 | #89 stays in the Backlog | #89 moves into milestone 1.0.0 (10.5) | #89 stays in the Backlog | the start pose and the preset names are in 1.0's state; the start actions left the description after CS-1 (row 114, PX-U-19) | none: planning choice (W4 plan, Q4) |
 | 124 | 2026-11-26 | The target in Static | the target keeps its last values while it is not read (trait `Camera::read`, 8.8) | the target leaves are `unread` while the model does not read them (tracking mode `static`), last values kept, until the next read while tracking (4.2, 8.8) | the state presented `detected: true` and the last box as current for as long as the mode was static; the widget drew the frame where the target was last seen (#375) | measured 2026-11-26 on 1.0.0 (Tiny 2 Lite, owner in view: the same box for the whole time in Static, `unread: []`), #375 |
 | 125 | 2026-12-03 | `preset.delete` sends one frame | `0x3984`, then a framed `0x3d84` (cleared picture settings) 100 ms later, as in capture 10 (CAM-18 open) | `0x3984` only | CS-2 capture F (OBSBOT Center 2.0.15.186, firmware 6.2.8.1) holds the delete as one `0x3984` frame and no `0x3d84`; the second frame addressed a preset nobody had measured (#380) | the CS-2 capture F frame is reproduced byte for byte by a test; on 1.0.1 three presets deleted in turn left the others unchanged (readback), #380; on the branch fix (eb26237) the same three-slot run with the single frame gave the same result (obsbot-notes/2026-12-03-1-0-x/preset-delete-cam18.md, 'Fix check on the camera') |
+| 126 | 2026-12-03 | Gain and time under automatic exposure | `exposure.time` and `exposure.gain` are read only while `exposure.mode` is `manual`; else they are `unread` and have no live topic (4.2, 4.3, 8.8) | the kernel reads the device for these controls only on the first read after a uvcvideo bind (GET_INFO without auto-update, UVCIOC_CTRL_QUERY reaches only extension units), and the one fresh read per bind gave gain 64 and 33000 µs at three light levels, so the daemon cannot read them live; whether the sensor really stayed there is not settled | measured 2026-12-03 (obsbot-notes/2026-12-03-1-0-x/auto-exposure-366.md), #366 |

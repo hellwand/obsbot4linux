@@ -347,6 +347,9 @@ pub const UVC: [(&str, u32); 11] = [
     ("image.white_balance.auto", 0x0098_090c),
     ("image.white_balance.temperature", 0x0098_091a),
 ];
+/// The leaves of [`UVC`] that the group `uvc_exposure` reads, only while the exposure is
+/// manual: the camera's value is not readable under automatic exposure (#366).
+pub const UVC_EXPOSURE_VALUES: [&str; 2] = ["exposure.time", "exposure.gain"];
 /// UVC zoom absolute (`zoom.factor` is written here, 0–100 for 1.0–4.0).
 pub const ZOOM_ABSOLUTE: u32 = 0x009a_090d;
 /// UVC focus absolute (`focus.position` is written here).

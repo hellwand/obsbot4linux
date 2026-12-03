@@ -107,9 +107,11 @@ fn group(name: &str, tier: Tier, asleep: bool, leaves: &[&str]) -> Group {
 /// `touched`: presets. Only the status block is read while the camera sleeps.
 pub fn groups() -> Vec<Group> {
     let framing: Vec<&str> = FRAMING_QUERIES.iter().map(|(leaf, _)| *leaf).collect();
+    let exposure_values = &crate::models::tiny2lite::decode::UVC_EXPOSURE_VALUES;
     let uvc: Vec<&str> = crate::models::tiny2lite::decode::UVC
         .iter()
         .map(|(leaf, _)| *leaf)
+        .filter(|leaf| !exposure_values.contains(leaf))
         .collect();
     vec![
         group("status", Tier::Second, true, &STATUS_LEAVES),
@@ -141,6 +143,8 @@ pub fn groups() -> Vec<Group> {
         group("zoom", Tier::FiveSeconds, false, &["zoom.factor"]),
         group("framing", Tier::FiveSeconds, false, &framing),
         group("uvc", Tier::FiveSeconds, false, &uvc),
+        // after `uvc`, which reads the exposure mode this group depends on (#366)
+        group("uvc_exposure", Tier::FiveSeconds, false, exposure_values),
         group(
             "focus",
             Tier::FiveSeconds,
@@ -208,10 +212,16 @@ pub fn touched(plan: &[Group], target: Target<'_>) -> Vec<String> {
             let extra: &[&str] = match leaf {
                 "tracking.mode" => &["framing"],
                 "zoom.field_of_view" => &["zoom"],
+                // the mode decides whether gain and time are read; they follow the `uvc` read
+                "exposure.mode" => &["uvc_exposure"],
+                "exposure.time" | "exposure.gain" => &["uvc"],
                 l if l.starts_with("gestures.") => &["zoom"],
                 _ => &[],
             };
             groups.extend(names(extra));
+            // in plan order, which is the order the daemon re-reads them in: `uvc` (the
+            // exposure mode) before the values that depend on it (#366)
+            groups.sort_by_key(|g| plan.iter().position(|p| &p.name == g));
             groups
         }
         Target::Action(action) => names(match action {
@@ -334,6 +344,10 @@ mod tests {
         assert_eq!(t(Target::Leaf("zoom.field_of_view")), ["status", "zoom"]);
         assert_eq!(t(Target::Leaf("gestures.zoom_ratio")), ["gestures", "zoom"]);
         assert_eq!(t(Target::Leaf("led.brightness")), ["status"]);
+        // #366: the mode is read before the values that depend on it, in either direction
+        assert_eq!(t(Target::Leaf("exposure.mode")), ["uvc", "uvc_exposure"]);
+        assert_eq!(t(Target::Leaf("exposure.time")), ["uvc", "uvc_exposure"]);
+        assert_eq!(t(Target::Leaf("exposure.gain")), ["uvc", "uvc_exposure"]);
         assert_eq!(t(Target::Leaf("focus.position")), ["focus"]);
         assert_eq!(
             t(Target::Leaf("led.blink")),

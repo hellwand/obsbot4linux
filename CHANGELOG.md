@@ -34,6 +34,8 @@ All notable changes to OBSBot4Linux. The format follows
   the action is now refused with "the gimbal is moving to or from its sleep pose; the pose was not
   taken" and nothing is sent. The `asleep` pre-read of 1.0.0 did not close this, because the
   `asleep` flag itself is late (#328).
+- Tiny 2 Lite: `exposure.gain` and `exposure.time` are listed in `unread` while the exposure is
+  automatic: the camera's value is not readable then (Fixes #366).
 
 ### Changed
 

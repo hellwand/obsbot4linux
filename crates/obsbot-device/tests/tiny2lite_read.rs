@@ -113,8 +113,9 @@ fn an_identity_attempt_on_a_gone_camera_fails() {
 
 #[test]
 fn every_group_reads_exactly_its_leaves_and_sends_no_command() {
-    // the tracking on, so that the target group is asked too
-    let (mut cam, log) = model(tracking());
+    // the tracking on and the exposure manual, so that the target and the exposure values are
+    // asked too
+    let (mut cam, log) = model(tracking().ctrl(0x009a_0901, 1));
     let plan = cam.poll_plan().to_vec();
     for group in &plan {
         let values = cam.read(&group.name, &Ctx::none()).unwrap();
@@ -185,6 +186,63 @@ fn the_target_is_read_only_while_the_tracking_mode_is_known_and_not_static() {
         Err(CameraError::NoAnswer(_))
     ));
     assert_eq!(queries(&log), [(0x04, 0x01c4)]);
+}
+
+const EXPOSURE_MODE: u32 = 0x009a_0901;
+const EXPOSURE_TIME: u32 = 0x009a_0902;
+const GAIN: u32 = 0x0098_0913;
+
+fn ctrl_reads(log: &obsbot_device::transport::replay::Log) -> Vec<u32> {
+    log.steps()
+        .into_iter()
+        .filter_map(|s| match s {
+            Step::CtrlGet(id) => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn gain_and_time_are_not_read_while_the_exposure_is_automatic() {
+    // #366: uvcvideo answers these two from its cache while the exposure is automatic, and
+    // even a fresh read did not follow it (measured 2026-12-03). A read would show 64 and
+    // 33000 us as if they were the camera's value; so nothing is asked and the leaves go to
+    // `unread`. Without the gate the group reads both and this test fails.
+    let (mut cam, log) = model(recorded().ctrl(EXPOSURE_MODE, 3));
+    // the exposure mode not read yet: not asked either
+    assert!(matches!(
+        cam.read("uvc_exposure", &Ctx::none()),
+        Err(CameraError::NoAnswer(_))
+    ));
+    let v = cam.read("uvc", &Ctx::none()).unwrap();
+    assert_eq!(v["exposure.mode"], json!("auto"));
+    assert!(!v.contains_key("exposure.time") && !v.contains_key("exposure.gain"));
+    assert!(matches!(
+        cam.read("uvc_exposure", &Ctx::none()),
+        Err(CameraError::NoAnswer(_))
+    ));
+    let reads = ctrl_reads(&log);
+    assert!(!reads.contains(&EXPOSURE_TIME) && !reads.contains(&GAIN));
+    assert!(log.sent().is_empty());
+}
+
+#[test]
+fn gain_and_time_are_read_while_the_exposure_is_manual_and_not_after_it_went_automatic() {
+    let (mut cam, log) = model(recorded().ctrl(EXPOSURE_MODE, 1));
+    cam.read("uvc", &Ctx::none()).unwrap();
+    let v = cam.read("uvc_exposure", &Ctx::none()).unwrap();
+    assert_eq!(v["exposure.time"], json!(33000));
+    assert_eq!(v["exposure.gain"], json!(1));
+    assert_eq!(v.len(), 2);
+    assert_eq!(ctrl_reads(&log).iter().filter(|i| **i == GAIN).count(), 1);
+    // the mode goes automatic: the next `uvc` read remembers it, the values are not asked again
+    cam.apply("exposure.mode", &json!("auto"), &Ctx::none())
+        .unwrap();
+    cam.read("uvc", &Ctx::none()).unwrap();
+    assert_eq!(cam.memory().exposure_mode, Some(json!("auto")));
+    let before = ctrl_reads(&log).len();
+    assert!(cam.read("uvc_exposure", &Ctx::none()).is_err());
+    assert_eq!(ctrl_reads(&log).len(), before);
 }
 
 #[test]

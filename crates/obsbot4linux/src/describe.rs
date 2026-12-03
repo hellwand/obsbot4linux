@@ -277,7 +277,7 @@ mod tests {
         assert_eq!(
             s("exposure.time"),
             "number 100..250000, step 100, unit us, asleep unknown, requires exposure.mode=manual, \
-             default 33000, live auto, settle 3000 ms (Exposure time)"
+             default 33000, settle 3000 ms (Exposure time)"
         );
         assert_eq!(
             s("zoom.field_of_view"),

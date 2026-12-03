@@ -132,7 +132,6 @@
         }
       ],
       "default": 1.0,
-      "live": "auto",
       "settle_ms": 3000
     },
     "exposure.hdr": {
@@ -201,7 +200,6 @@
         }
       ],
       "default": 33000,
-      "live": "auto",
       "settle_ms": 3000
     },
     "focus.mode": {
