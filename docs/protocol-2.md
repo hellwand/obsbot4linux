@@ -168,7 +168,9 @@ rebuilds from the reply. Revs of two connections are never compared.
   where `nullable`), the leaf was never read (it is in `unread`), or a `readback: false` leaf
   not written since the device last became available.
 - `unread` lists the leaf paths never read since the device last became available, and those
-  whose last read failed (they keep their last value).
+  whose last read failed (they keep their last value). While the camera is asleep, the
+  leaves of a group that is not read asleep and that the camera does not keep asleep (the
+  Tiny 2 Lite's live pose and target) are listed too, until the first read after the wake.
 - A camera value the model cannot decode is the string `raw:<n>`.
 - List items carry the camera's own numbers: preset slots start at 0; view ids are the
   camera's ids. A preset's `name` is what the camera reports, empty included: the daemon

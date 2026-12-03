@@ -316,6 +316,7 @@ impl Worker {
             }
             return false;
         }
+        let was_asleep = self.state.asleep();
         match self.cam.read(name, ctx) {
             Ok(values) => {
                 for leaf in &group.leaves {
@@ -329,6 +330,9 @@ impl Worker {
                     self.state.set(leaf, v);
                     self.state.unread.retain(|u| u != leaf);
                 }
+                if !was_asleep && self.state.asleep() {
+                    self.unread_not_kept();
+                }
                 self.pending
                     .group_read(&self.desc.settings, &values, Instant::now());
                 true
@@ -341,6 +345,19 @@ impl Worker {
                     }
                 }
                 false
+            }
+        }
+    }
+
+    /// 4.2, 5.7: the read that shows the camera asleep. The groups that are neither read
+    /// asleep nor kept by the camera while asleep keep their last values, but those no longer
+    /// say where the camera is: their leaves are `unread` until the first read after the wake.
+    fn unread_not_kept(&mut self) {
+        for group in self.plan.iter().filter(|g| !g.asleep && !g.kept_asleep) {
+            for leaf in &group.leaves {
+                if !self.state.unread.contains(leaf) {
+                    self.state.unread.push(leaf.clone());
+                }
             }
         }
     }

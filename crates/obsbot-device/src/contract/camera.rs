@@ -89,6 +89,12 @@ pub struct Group {
     pub tier: Tier,
     /// Whether the group can be read while the camera is asleep.
     pub asleep: bool,
+    /// Whether the camera keeps this group's values while asleep, so the last read stays
+    /// current. Only meaningful when `asleep` is false: a group read asleep always shows the
+    /// camera's own answer and the flag is ignored. A group that is neither read asleep nor
+    /// kept has its leaves listed in `unread` from the read that shows the camera asleep
+    /// until the first read after the wake (4.2, 5.7).
+    pub kept_asleep: bool,
     pub live: Option<LiveTier>,
     /// The leaf paths one read of this group returns. Every described leaf with
     /// `readback: true` is in exactly one group; a `readback: false` leaf is in none.

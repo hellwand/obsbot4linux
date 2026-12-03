@@ -133,6 +133,7 @@ mod tests {
             name: name.into(),
             tier,
             asleep,
+            kept_asleep: true,
             live: live.map(|(t, tier)| LiveTier {
                 topic: t.into(),
                 tier,

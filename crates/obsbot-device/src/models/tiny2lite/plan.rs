@@ -95,6 +95,8 @@ fn group(name: &str, tier: Tier, asleep: bool, leaves: &[&str]) -> Group {
         name: name.to_string(),
         tier,
         asleep,
+        // the settings groups keep their values asleep; pose and target say otherwise below
+        kept_asleep: true,
         live: None,
         leaves: leaves.iter().map(|l| l.to_string()).collect(),
     }
@@ -104,7 +106,9 @@ fn group(name: &str, tier: Tier, asleep: bool, leaves: &[&str]) -> Group {
 /// while the tracking mode is not `static`); the live pose at 5 s, at 1 s while a connection
 /// subscribes `pose`; 5 s: the settings readbacks; 60 s: zone, hand (its return timer in a
 /// group of its own), power-on, views;
-/// `touched`: presets. Only the status block is read while the camera sleeps.
+/// `touched`: presets. While the camera sleeps the status block and the on-air probe are
+/// read; every group but the live pose and the target keeps its values asleep (measured
+/// 2026-12-03, #377).
 pub fn groups() -> Vec<Group> {
     let framing: Vec<&str> = FRAMING_QUERIES.iter().map(|(leaf, _)| *leaf).collect();
     let uvc: Vec<&str> = crate::models::tiny2lite::decode::UVC
@@ -113,19 +117,26 @@ pub fn groups() -> Vec<Group> {
         .collect();
     vec![
         group("status", Tier::Second, true, &STATUS_LEAVES),
+        // a host probe, no camera traffic: answered on every asleep read (2026-12-03, #377)
         group(
             "on_air",
             Tier::Second,
-            false,
+            true,
             &["on_air.active", "on_air.apps"],
         ),
-        group(
-            "target",
-            Tier::Second,
-            false,
-            &["tracking.target.detected", "tracking.target.box"],
-        ),
+        // the camera does not answer the target asleep (CS-1): not current asleep (#377)
         Group {
+            kept_asleep: false,
+            ..group(
+                "target",
+                Tier::Second,
+                false,
+                &["tracking.target.detected", "tracking.target.box"],
+            )
+        },
+        // asleep the camera reports the sleep pose (tilt -85), not the last awake one (#377)
+        Group {
+            kept_asleep: false,
             live: Some(LiveTier {
                 topic: "pose".into(),
                 tier: Tier::Second,
@@ -321,8 +332,20 @@ mod tests {
             .collect();
         assert_eq!(
             asleep,
-            ["status"],
-            "while asleep only the status block is read"
+            ["status", "on_air"],
+            "asleep the status block and the host probe are read; the camera answered no other \
+             group in the 2026-12-03 measurement (#377), and the target never (CS-1)"
+        );
+        let lost: Vec<String> = groups()
+            .into_iter()
+            .filter(|g| !g.asleep && !g.kept_asleep)
+            .map(|g| g.name)
+            .collect();
+        assert_eq!(
+            lost,
+            ["target", "pose"],
+            "2026-12-03 (#377): asleep the camera reports the sleep pose (tilt -85) and does \
+             not answer the target; every settings group kept its values across two sleeps"
         );
     }
 

@@ -5,6 +5,11 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Tiny 2 Lite: while the camera sleeps, the live pose and the target are listed in `unread`
+  instead of presenting the last awake values; `on_air` is read while asleep (#377).
+
 ## [1.0.1] - 2026-11-26
 
 The visible fix (no stale target frame in Static) pairs with obsbot4linux-dux (widget) 1.0.1.

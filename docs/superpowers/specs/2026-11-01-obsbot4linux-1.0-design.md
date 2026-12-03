@@ -446,7 +446,10 @@ Rules:
 - **`unread`** is part of every state: the leaf paths that were never read since the device
   last became available (`null`; a group not read while asleep included), and those whose
   last read failed or was cut short, or that the model did not ask because its own condition
-  for the read does not hold (the target in `static`, 8.8) (they keep their last value). Their group is read again
+  for the read does not hold (the target in `static`, 8.8), and the leaves of a group that is
+  neither read asleep nor kept by the camera while asleep, from the read that shows the
+  camera asleep (the live pose and the target of the Tiny 2 Lite, 8.8) (they keep their last
+  value). Their group is read again
   at its next tier tick while the camera is awake; at a wake, and for a `touched` group, 5.7
   ("Wake and retries") says when.
 - **Undecodable values.** A camera value the model cannot decode is published as the
@@ -883,7 +886,11 @@ requests for it at once (4.1 rule 2): `get` from the fixed state, `set` and `do`
 
 - **Poll plan.** The model names its groups. Each group has a tier: 1 s, 5 s, 60 s, or
   `touched` (read at plug-in and after a request that touches it, never periodically).
-  Each group says whether it can be read while asleep. A group may name a live topic and a
+  Each group says whether it can be read while asleep and, when it cannot, whether the camera
+  keeps its values while asleep (`kept_asleep`: the last read stays current). When the read
+  of the group holding `asleep` shows it turned true, the leaves of every group that is
+  neither are listed in `unread`, last values kept; the wake read below reads them again.
+  A group may name a live topic and a
   faster tier used while at least one connection subscribes that topic. A writable leaf
   with `readback:true` is in a group with a periodic tier (1 s, 5 s or 60 s), so that it can
   leave `pending`; the trait conformance test checks it.
@@ -1165,7 +1172,7 @@ its identity attempts follow (5.5), support level, and a constructor that takes 
 pub trait Camera: Send {
     fn description(&self) -> &Description;              // settings, actions, limits; settle_ms
     fn identity(&mut self) -> Result<Identity>;         // one identity attempt (5.5)
-    fn poll_plan(&self) -> &[Group];                    // name, tier, readable asleep, live topic
+    fn poll_plan(&self) -> &[Group];                    // name, tier, readable asleep, kept asleep, live topic
     fn read(&mut self, group: &str) -> Result<Values>;  // leaf path → value
     fn order(&self, leaves: &[&str]) -> Vec<String>;    // safe apply order of a patch
     fn apply(&mut self, leaf: &str, value: &Value) -> Result<()>;
@@ -1418,8 +1425,12 @@ M4 is the first model that completes these steps.
   `preset.delete`, not after `preset.recall` or `power_on.use_preset`; the
   preset read writes to the camera to rewind its list, which the vendor app never does,
   CAM-19; this rewind is the one known exception to section 2's "no command sequence as a
-  workaround" and stays only until CAM-19 decides). While asleep only the status block is
-  read. This plan is carried from 0.13.2; the vendor-app rate rule of 8.7 step 4 applies to
+  workaround" and stays only until CAM-19 decides). While asleep the status block and the
+  on-air probe (a host probe, no camera traffic) are read. Every other group but the live
+  pose and the target keeps its values while asleep; the pose and the target are `unread`
+  from the read that shows the camera asleep until the first read after the wake (measured
+  2026-12-03, #377: asleep the camera reports tilt -85, the sleep pose, and the gimbal
+  travels back after the wake; the target is not answered asleep, CAM-2). This plan is carried from 0.13.2; the vendor-app rate rule of 8.7 step 4 applies to
   models onboarded under 8.7.
 - **Apply order** inside a patch: `exposure.anti_flicker` before `exposure.mode` (CAM-13,
   measured 2026-11-25: written right after `exposure.mode=manual`, `anti_flicker=off` was
@@ -1443,7 +1454,7 @@ M4 is the first model that completes these steps.
   writes failed awake in the same state as well (CAM-36), so it stays `unknown`; so does
   `exposure.time` (written asleep before its step existed). Every group but `target` (asked
   only while tracking) answered while asleep, `audio` and `focus` too, against the 0.13.2
-  note; the poll plan still reads only the status block while asleep. The other leaves and actions stay
+  note; the poll plan reads the status block and the on-air probe while asleep (row 125). The other leaves and actions stay
   `unknown`. Without a video stream this camera falls asleep about 10 s after a wake,
   although auto-sleep is set to 30 s.
 - **`readback:false`:** `hand.move_gimbal`, `led.blink` (CAM-6).
@@ -2383,3 +2394,4 @@ on its own.
 | 122 | 2026-11-26 | Rollback packages | the 0.13.2 packages and widget 0.29.2 stay downloadable (10.6 step 5) | the 0.14.0 packages and widget 0.29.2 (10.6 step 5); the 1.0 release notes name them | 0.14.0 was released after this spec as the last 0.x release (stage G) | CS-2 block A went back to 0.14.0 and widget 0.29.2 and upgraded from there as the notes say, measured 2026-11-26 |
 | 123 | 2026-11-26 | #89 stays in the Backlog | #89 moves into milestone 1.0.0 (10.5) | #89 stays in the Backlog | the start pose and the preset names are in 1.0's state; the start actions left the description after CS-1 (row 114, PX-U-19) | none: planning choice (W4 plan, Q4) |
 | 124 | 2026-11-26 | The target in Static | the target keeps its last values while it is not read (trait `Camera::read`, 8.8) | the target leaves are `unread` while the model does not read them (tracking mode `static`), last values kept, until the next read while tracking (4.2, 8.8) | the state presented `detected: true` and the last box as current for as long as the mode was static; the widget drew the frame where the target was last seen (#375) | measured 2026-11-26 on 1.0.0 (Tiny 2 Lite, owner in view: the same box for the whole time in Static, `unread: []`), #375 |
+| 125 | 2026-12-03 | Groups not kept asleep | a group not read while asleep keeps its last values with no mark (4.2, 5.7) | a group that is not read asleep and that the camera does not keep (`kept_asleep: false`: the Tiny 2 Lite's live pose and target) is `unread` from the read that shows the camera asleep until the first read after the wake, last values kept; `on_air` is read while asleep (4.2, 5.7, 8.2, 8.8) | the state presented the last awake tilt (10.2) while the camera reported -85, with `unread` holding only the target (#377) | measured 2026-12-03 (Tiny 2 Lite, firmware 6.2.8.1): of 69 leaves only the pose changed asleep, every settings group kept its values across two sleeps, `on_air` answered every asleep read; the target was not measurable (Static), not answered asleep in CS-1, #377 |
