@@ -870,6 +870,9 @@ prepare_row() {
 		fi
 		echo "  setup for $action: do $move ${params[*]}"
 		TURN_STOPS+=("$action")
+		# the caller's `stop` (dynamic scope): the move runs until its stop, whichever way the
+		# row ends, and the caller sends it again on every exit path
+		stop=$action
 		cli "do" "$move" "${params[@]}" >/dev/null 2>&1
 		;;
 	hand.return_clear)
@@ -882,7 +885,7 @@ prepare_row() {
 		st=$(full_state) || return 1
 		value=$(jq -cn --argjson st "$st" --argjson d "$DESC" '$d.settings["hand.area.pan"] as $s
             | def q($k): {min: (($s.min.min / $k) | round), max: (($s.max.max / $k) | round)};
-              (if q(2) == $st.hand.area.pan then q(4) else q(2) end)')
+              (if q(2) == $st.hand.area.pan or q(2) == {min: -45, max: 45} then q(4) else q(2) end)')
 		mapfile -t reqs < <(setup_of hand.area.pan)
 		for req in "${reqs[@]}"; do
 			[ -n "$req" ] || continue
@@ -949,6 +952,7 @@ action_row() {
 	MOVED=1
 	[ -n "$stop" ] && TURN_STOPS+=("$stop")
 	if ! prepare_row "$action"; then
+		[ -n "$stop" ] && cli "do" "$stop" >/dev/null 2>&1
 		record action "$action" "${params[*]}" "not run: set-up refused" "" "" "$how"
 		return
 	fi
@@ -960,6 +964,8 @@ action_row() {
 	before=$(full_state)
 	[ "$OBSERVE" = 1 ] && grab before
 	if ! reply=$(cli "do" "$action" "${params[@]}" 2>&1); then
+		# a stop row's set-up started a move: the refused stop must not leave it running
+		[ "$action" = "$stop" ] && cli "do" "$stop" >/dev/null 2>&1
 		code=$(errcode "$reply")
 		case $code in
 		conflict | asleep) record action "$action" "${params[*]}" "not run: $code" "" "" "$how" ;;
@@ -1142,6 +1148,7 @@ asleep_row() {
 		MOVED=1
 		[ -n "$stop" ] && TURN_STOPS+=("$stop")
 		prepare_row "$name" || {
+			[ -n "$stop" ] && cli "do" "$stop" >/dev/null 2>&1
 			record asleep "$name" "$value" "not run: set-up refused" "" "" "$how"
 			return
 		}
@@ -1154,6 +1161,7 @@ asleep_row() {
 		fi
 	fi
 	if ! { cli "do" sleep >/dev/null && wait_asleep "$SLEEP_WAIT" true; }; then
+		[ -n "$stop" ] && cli "do" "$stop" >/dev/null 2>&1
 		record asleep "$name" "$value" "fail: no asleep:true within ${SLEEP_WAIT} s" "" "" "$how"
 		return
 	fi
