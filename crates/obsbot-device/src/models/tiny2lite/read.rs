@@ -89,7 +89,8 @@ pub fn read(link: &mut Link, memory: &mut Memory, group: &str, ctx: &Ctx) -> Res
             // nothing is sent and the group is not read, so its leaves go to `unread` (as the
             // target does): uvcvideo answers them from its cache while the exposure is
             // automatic (GET_INFO without auto-update), and even a fresh read did not follow
-            // the automatic exposure (measured 2026-12-03, #366)
+            // the automatic exposure (measured 2026-12-03, #366). Any mode other than manual
+            // (also shutter priority, raw 2, never seen on this camera) is not read: safe default
             let manual = matches!(&memory.exposure_mode, Some(m) if m == &json!("manual"));
             if !manual {
                 ctx.check()?;

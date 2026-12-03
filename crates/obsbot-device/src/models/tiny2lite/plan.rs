@@ -219,8 +219,8 @@ pub fn touched(plan: &[Group], target: Target<'_>) -> Vec<String> {
                 _ => &[],
             };
             groups.extend(names(extra));
-            // in plan order, which is the order the daemon re-reads them in: `uvc` (the
-            // exposure mode) before the values that depend on it (#366)
+            // plan order only for stable output; the guarantee that `uvc` (the exposure mode)
+            // is re-read before the values that depend on it (#366) is batch.rs walking the plan
             groups.sort_by_key(|g| plan.iter().position(|p| &p.name == g));
             groups
         }
