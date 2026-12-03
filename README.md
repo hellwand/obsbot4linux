@@ -148,15 +148,23 @@ Limits you should know about:
   last value written through V4L2, and before the first write it shows a raw status number that
   is none of the menu entries. A change made by the daemon, the command line, the widget or the
   camera itself (gesture, power-on mode) does not show in V4L2 apps. The command line and the
-  daemon's state are the source of truth. Whether OBS writes its saved values back to these
-  controls when a scene loads is not verified yet.
+  daemon's state are the source of truth.
+- **OBS writes only when you change a value.** Measured with OBS from the distro package
+  (the Flatpak was not tested): the six menus appear at the end of the source's properties, and
+  adding the source, opening the dialog, restarting OBS and loading a scene write nothing to
+  them. Pressing "Defaults" in the dialog resets only the dialog; it writes nothing, so the
+  camera keeps its values and the dialog then disagrees with the camera. qv4l2 and guvcview do
+  not write the six controls on start either.
 - **Field of View is lost while the camera is asleep.** The camera ignores that command asleep,
   and V4L2 cannot tell, so the app then shows a value the camera did not take. Wake the camera
   first. The daemon refuses the same write asleep; the V4L2 path cannot.
 - **Choosing Hand in OBSBOT Tracking Mode wakes a sleeping camera** (the daemon's `set` does
   the same).
 - **Person tracking modes fall back to Static when nobody is in the picture;** V4L2 keeps
-  showing the mode you chose.
+  showing the mode you chose. With a person in the picture, Normal, Upper body, Lower body and
+  Headless track and frame as named; Close-up tracks but showed no tighter framing while
+  `framing.auto_zoom` was off. Choosing a mode can also change `framing.part` and `framing.size`
+  (the camera does that).
 - **Only these six.** Everything else (presets, zones, gimbal moves, audio, sleep settings,
   `led.blink`) stays with the daemon and the command line; zoom, pan, tilt, exposure and white
   balance are standard V4L2 controls anyway.

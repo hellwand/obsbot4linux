@@ -15,16 +15,6 @@ All notable changes to OBSBot4Linux. The format follows
   extension unit controls this way is known from [cgevans/tiny2](https://github.com/cgevans/tiny2);
   no code was taken from it, and the controls use ids of their own that do not collide with it.
 
-### Known issues
-
-- Tiny 2 Lite: this replaces the 1.0.0 entry on #329 (a `zoom.factor` or `zoom.field_of_view`
-  write equal to the held value does nothing after the camera's own auto zoom). On 1.0.1, after
-  the camera's own auto zoom reached with `tracking.mode=close_up`, then `static`, `zoom.factor=1`
-  and `zoom.field_of_view=wide` each brought the camera back to zoom 1 and `wide` (measured; the
-  zoom reads up to 5 s late). The failure was seen once on 0.14, after OBSBOT Center had set an
-  AI close-up start state, and has not been reproduced on 1.0; that start state is still open
-  (Refs #329).
-
 ### Fixed
 
 - `scripts/check-model.sh`: rows that could show no effect on a camera at rest now get a set-up
@@ -44,6 +34,10 @@ All notable changes to OBSBot4Linux. The format follows
   the action is now refused with "the gimbal is moving to or from its sleep pose; the pose was not
   taken" and nothing is sent. The `asleep` pre-read of 1.0.0 did not close this, because the
   `asleep` flag itself is late (#328).
+- Tiny 2 Lite: the 1.0.0 known issue on #329 (a `zoom.factor` or `zoom.field_of_view` write equal
+  to the held value does nothing after the camera's own auto zoom) is closed: it was not
+  reproducible. The AI close-up start state set in OBSBOT Center was set again and the camera
+  re-plugged; it came up static, zoom 1, wide (#329).
 - Tiny 2 Lite: `exposure.gain` and `exposure.time` are listed in `unread` while the exposure is
   automatic: the camera's value is not readable then (Fixes #366).
 - Tiny 2 Lite: while the camera sleeps, the live pose and the target are listed in `unread`
@@ -53,6 +47,9 @@ All notable changes to OBSBot4Linux. The format follows
 
 - `focus.position` is no longer marked as having no effect on the Tiny 2 Lite: measured, it
   moves the lens (sharpest near 6 for a scene 1-2 m away, blurred from about 25) (Refs #99).
+- Tiny 2 Lite: #99 is closed. Manual focus works; the focus point (`0x3582`) does not select the
+  focus target (tried with a sheet at 30 cm against the room, actions 0 and 2, regions face and
+  global), so it stays withdrawn (#99).
 
 ## [1.0.1] - 2026-11-26
 

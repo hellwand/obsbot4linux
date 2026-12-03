@@ -1067,6 +1067,11 @@ or the widget. This section is the contract; the decision and its measurements a
   break the daemon's own status read); a correct read needs an in-driver mapping (13). The
   daemon's state and `obsbot4linux status` stay the truth. OBS never reads these controls and
   writes only when the user changes one. The README documents these limits.
+  Assumptions A3 and A4 (1.1 plan, section 6) are settled by D2, 2026-12-03: OBS (distro
+  package) shows the six menus, writes to them only on a user change (not on adding the source,
+  opening the dialog, restart or scene load), and "Defaults" resets only the dialog and writes
+  nothing, so the dialog then disagrees with the camera; qv4l2 1.32 and guvcview 2.2.2 write
+  nothing to the six on start. Flatpak OBS was not tested.
 - **Deprecation.** The kernel has marked `UVCIOC_CTRL_MAP` deprecated (v7.2) and logs it once.
   If it is removed, the controls vanish and nothing else changes (13).
 - **Packaging.** The helper and the udev rule are new packaging artefacts; a release that
