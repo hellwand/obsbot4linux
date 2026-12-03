@@ -41,6 +41,7 @@ pub const ENTRY: ModelEntry = ModelEntry {
     identity_tier: Tier::FiveSeconds,
     xu_guid: Some(XU_GUID),
     selectors: &[FRAMED, SHORT, PRESET_LIST, PRESET_ENTRY],
+    v4l2_menus: crate::v4l2map::none,
 };
 
 /// The leaves of the status block (group `status`), in block order.

@@ -27,6 +27,7 @@ pub const ENTRY: ModelEntry = ModelEntry {
     identity_tier: Tier::FiveSeconds,
     xu_guid: None,
     selectors: &[],
+    v4l2_menus: crate::v4l2map::none,
 };
 
 pub fn description() -> Description {

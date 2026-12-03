@@ -32,6 +32,7 @@ const A: ModelEntry = ModelEntry {
     identity_tier: Tier::FiveSeconds,
     xu_guid: Some("00000000-0000-0000-0000-000000000001"),
     selectors: &[2, 6],
+    v4l2_menus: obsbot_device::v4l2map::none,
 };
 const B: ModelEntry = ModelEntry {
     key: "model-b",
@@ -46,6 +47,7 @@ const B: ModelEntry = ModelEntry {
     identity_tier: Tier::FiveSeconds,
     xu_guid: None,
     selectors: &[],
+    v4l2_menus: obsbot_device::v4l2map::none,
 };
 static ONE: Registry = Registry {
     vendors: &[0x3564],

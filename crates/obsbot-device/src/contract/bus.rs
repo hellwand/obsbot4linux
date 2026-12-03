@@ -6,6 +6,7 @@
 //! registry thread calls `scan` and starts a worker with `open` for every supported device.
 
 use crate::contract::camera::{Camera, Result, Tier};
+use crate::v4l2map::V4l2Menu;
 use obsbot_proto::{Support, Usb};
 
 /// A USB (vendor id, product id) pair.
@@ -58,6 +59,9 @@ pub struct ModelEntry {
     pub xu_guid: Option<&'static str>,
     /// The extension-unit selectors the model uses; every other selector is refused (8.3).
     pub selectors: &'static [u8],
+    /// The model's V4L2 menus for the `obsbot4linux-v4l2map` helper (1.1); `v4l2map::none`
+    /// for a model without evidence.
+    pub v4l2_menus: fn() -> Vec<V4l2Menu>,
 }
 
 /// The vendor table and the registered models (8.1).

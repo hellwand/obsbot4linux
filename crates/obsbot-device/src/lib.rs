@@ -13,3 +13,4 @@ pub mod family;
 pub mod models;
 pub mod registry;
 pub mod transport;
+pub mod v4l2map;
