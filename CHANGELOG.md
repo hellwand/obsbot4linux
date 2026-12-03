@@ -22,7 +22,7 @@ All notable changes to OBSBot4Linux. The format follows
   first, `hand.return_clear` and `hand.area_reset` find something to clear or reset, `view.go`,
   `preset.recall`, `power_on.go` and `zone.go_return` start from a pose away from their target,
   and a rename changes the name (#373).
-- Tiny 2 Lite: `preset.delete` sends only the delete frame the vendor app sends; the extra
+- Tiny 2 Lite: `preset.delete` sends only the delete frame, as the vendor app does; the extra
   cleared-settings frame (`0x3d84`) is no longer sent (#380).
 
 ## [1.0.1] - 2026-11-26
