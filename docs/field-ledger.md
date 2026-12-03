@@ -209,3 +209,14 @@ Measured on the candidate `v1.0.0-rc.2` (7dad089), camera firmware 6.2.8.1.
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No frames after a stream opened asleep | An `ffmpeg` that opened the video node while the camera was asleep got no frame, and a second attempt while the camera fell asleep again did not either. Afterwards `STREAMON` succeeded but no frame arrived within 15 s while `asleep` read `false`; `do sleep` and `do wake` and a USB re-enumeration did not bring frames back; the camera restart caused by turning `audio.enabled` off did (frames were back before it was turned on again). Cause not measured. |
 | LED blink written asleep               | Measured 2026-11-26 on `v1.0.0-rc.3` with the owner watching (#369). Awake, `led.blink=true` blinks. With blink off, `do sleep`, `led.blink=true` while asleep and `do wake`, the LED stayed dark although `led.blink` read `true` (a stuck state). Blink off and on awake showed the LED steady for a moment, then dark again; a sleep and wake followed by blink on stayed dark. A camera restart (`audio.enabled` off and on) recovered it: blink on awake blinked again; a factory reset recovers it too. Written awake, it works. So the description marks `led.blink` `asleep: ignored`, and the daemon refuses it with `asleep` while the camera sleeps. |
+
+## V4L2 controls (spec §5.13)
+
+Since 1.1, six short commands of this ledger are also offered as V4L2 menu controls
+(`UVCIOC_CTRL_MAP` on extension unit 2, selector 6, one menu entry per whole command word). The
+wire bytes are those of the rows above; nothing new was recorded here. Ids and names:
+`tracking.mode` `0x0A356440` "OBSBOT Tracking Mode"; `zoom.field_of_view` `0x0A356441` "OBSBOT Field
+of View" (`asleep: ignored`: a V4L2 write is lost asleep); `exposure.hdr` `0x0A356442` "OBSBOT HDR";
+`exposure.region` `0x0A356443` "OBSBOT Exposure Metering"; `image.mirror` `0x0A356444` "OBSBOT
+Mirror"; `led.brightness` `0x0A356445` "OBSBOT LED Brightness". V4L2 reads back the last value
+written through V4L2, not the camera's value (spec §5.13).

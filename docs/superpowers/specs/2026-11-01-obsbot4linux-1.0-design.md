@@ -71,6 +71,12 @@ command catalogue. Section 13 lists them.
 - **The camera is the truth.** Byte-exact frame tests and recordings are kept: they encode
   what the camera understands, not our design.
 - **The daemon owns the device.** No client touches the camera.
+- **V4L2 controls.** Kernel mappings of short commands (5.13) are the one path to the
+  camera besides the daemon. A V4L2 application that writes one of them sends the same
+  command the daemon sends for that value; the daemon sees the change at its next status read
+  and reports it as camera state, as it does for the standard UVC controls that V4L2
+  applications already write. The mappings are installed by a helper the daemon does not run
+  and do not change what the daemon sends.
 - **One contract.** The socket protocol, the CLI's `--json` output and the schema describe
   the same objects.
 - **Camera features only.** The daemon invents nothing. **A request sends exactly what it
@@ -1005,6 +1011,67 @@ formatter of 4.2. No log line prints an identity answer.
   any schema or description.
 - CI runs `--fake fake-a,fake-b,unknown` in every daemon, client and CLI test that needs a
   daemon (section 11).
+
+### 5.13 V4L2 controls
+
+Since 1.1 (#66). Six short commands of the Tiny 2 Lite are also offered as V4L2 menu
+controls, so that OBS, `v4l2-ctl` and other V4L2 applications can set them without the daemon
+or the widget. This section is the contract; the decision and its measurements are in the
+1.1 plan.
+
+- **Helper and udev.** A small binary, `obsbot4linux-v4l2map`, is run by a udev rule on every
+  `add` of the camera's first video node (vendor id `3564`) and installs the mappings with
+  `UVCIOC_CTRL_MAP`, then exits. The rule is active by default. The helper sends no command
+  to the camera; the kernel issues `GET_INFO` and `GET_LEN` on selector 6 once per mapping,
+  the same requests it makes at enumeration. The daemon neither maps nor changes. Mappings
+  live in the driver until the device goes (unplug, re-enumeration, unbind), so the rule
+  re-applies them after every re-enumeration (5.3). `EEXIST` means present and is not an
+  error; `ENOTTY` (the kernel dropped the ioctl) is logged as one line and the helper exits 0.
+- **Table source.** The table comes from the model (8.2), built from the encoders the daemon
+  already uses, so V4L2 and the daemon send the same command bytes for the same value. A
+  model without evidence, a fake model and an unknown product id have an empty table: the
+  helper maps nothing and exits 0.
+- **The six controls.** All are menus on extension unit 2, selector 6; each entry's value is
+  the whole command word (command, length, value), little-endian, at bit offset 0. The ids
+  follow the `uvcdynctrl` convention with indices from `0x40`, which keeps clear of the ids
+  of other tools (`EEXIST` would keep their menus). The names are frozen: OBS keys its saved
+  settings by name, so a change of name is a breaking change.
+
+| Leaf (ledger row)    | V4L2 id      | Name                       | Entries                                                                              |
+| -------------------- | ------------ | -------------------------- | ------------------------------------------------------------------------------------ |
+| `tracking.mode`      | `0x0A356440` | `OBSBOT Tracking Mode`     | static, group, normal, upper body, close-up, headless, lower body, hand (the Lite's) |
+| `zoom.field_of_view` | `0x0A356441` | `OBSBOT Field of View`     | wide, medium, narrow (`custom` is read-only)                                         |
+| `exposure.hdr`       | `0x0A356442` | `OBSBOT HDR`               | off, on                                                                              |
+| `exposure.region`    | `0x0A356443` | `OBSBOT Exposure Metering` | global, face                                                                         |
+| `image.mirror`       | `0x0A356444` | `OBSBOT Mirror`            | off, on                                                                              |
+| `led.brightness`     | `0x0A356445` | `OBSBOT LED Brightness`    | off, low, medium, high                                                               |
+
+- **Left out.** `led.blink` (written asleep it leaves the LED dark until a camera restart,
+  and a V4L2 write cannot check `asleep`), `audio.enabled` (restarts the camera on both
+  values), integer leaves (a mapping cannot carry the command header of an integer), actions,
+  framed commands and presets (they need sequence numbers, a CRC and an answer), the audio,
+  sleep-image and power-on settings (configuration, not live control), and everything that is
+  already a standard UVC control.
+- **What a write sends.** One `SET_CUR` of the whole 60-byte selector: the command word,
+  followed by bytes the kernel cached (the status block it read at the first write, or the
+  previous write's buffer). That is the kernel's frame, not the daemon's: "a request sends
+  exactly what it names" (2) binds the daemon and does not extend to it. The camera applied
+  such writes with no other change (measured 2026-12-03, asleep, LED only); the awake
+  measurement of all six is a release condition. Writes bypass the daemon's checks. The
+  field of view is lost while the camera is asleep (`asleep: ignored`, 4.3) and V4L2 then
+  shows it as set; the README says so.
+- **Read-back limits.** V4L2 cannot show the camera's value. Before the first V4L2 write after
+  a bind it shows the raw status bytes, which lie outside the menu; afterwards it shows the
+  last value written through V4L2, for every process, until the next bind. A change by the
+  daemon, the widget or the camera itself does not show. No userspace fix exists (it would
+  break the daemon's own status read); a correct read needs an in-driver mapping (13). The
+  daemon's state and `obsbot4linux status` stay the truth. OBS never reads these controls and
+  writes only when the user changes one. The README documents these limits.
+- **Deprecation.** The kernel has marked `UVCIOC_CTRL_MAP` deprecated (v7.2) and logs it once.
+  If it is removed, the controls vanish and nothing else changes (13).
+- **Packaging.** The helper and the udev rule are new packaging artefacts; a release that
+  changes packaging publishes a release candidate first (10.7). `cargo install` users get no
+  rule.
 
 ## 6. Client and CLI
 
@@ -2158,6 +2225,10 @@ the protocol number and the major version.
   accepted only on the real unit.
 - Functions 1.0 does not offer: flipping the image, resetting the start pose, resetting the
   zone area (each only after CAM-11 or CAM-12 shows that it works), uploading a sleep image.
+- Mappings inside the kernel's `uvcvideo` driver (by vendor and product id), the direction
+  its maintainers asked for. An in-driver mapping has its own `get`, so V4L2 could show the
+  camera's value (5.13), and it does not depend on `UVCIOC_CTRL_MAP`. Not pursued in 1.1;
+  a public contribution is the owner's decision.
 - Network cameras: a possibility only. An async client, if a client needs it.
 
 ## 14. What only the camera can settle
@@ -2415,3 +2486,4 @@ on its own.
 | 125 | 2026-12-03 | `preset.delete` sends one frame | `0x3984`, then a framed `0x3d84` (cleared picture settings) 100 ms later, as in capture 10 (CAM-18 open) | `0x3984` only | CS-2 capture F (OBSBOT Center 2.0.15.186, firmware 6.2.8.1) holds the delete as one `0x3984` frame and no `0x3d84`; the second frame addressed a preset nobody had measured (#380) | the CS-2 capture F frame is reproduced byte for byte by a test; on 1.0.1 three presets deleted in turn left the others unchanged (readback), #380; on the branch fix (eb26237) the same three-slot run with the single frame gave the same result (obsbot-notes/2026-12-03-1-0-x/preset-delete-cam18.md, 'Fix check on the camera') |
 | 126 | 2026-12-03 | Gain and time under automatic exposure | `exposure.time` and `exposure.gain` are read every 5 s and have the live topic `auto`; under automatic exposure the state shows uvcvideo's value (4.3) | `exposure.time` and `exposure.gain` are read only while `exposure.mode` is `manual`; else they are `unread` and have no live topic (4.2, 4.3, 8.8) | the kernel reads the device for these controls only on the first read after a uvcvideo bind (GET_INFO without auto-update, UVCIOC_CTRL_QUERY reaches only extension units), and the one fresh read per bind gave gain 64 and 33000 µs at three light levels, so the daemon cannot read them live; whether the sensor really stayed there is not settled | measured 2026-12-03 (obsbot-notes/2026-12-03-1-0-x/auto-exposure-366.md), #366 |
 | 127 | 2026-12-03 | Groups not kept asleep | a group not read while asleep keeps its last values with no mark (4.2, 5.7) | a group that is not read asleep and that the camera does not keep (`kept_asleep: false`: the Tiny 2 Lite's live pose and target) is `unread` from the read that shows the camera asleep until the first read after the wake, last values kept; `on_air` is read while asleep (4.2, 5.7, 8.2, 8.8) | the state presented the last awake tilt (10.2) while the camera reported -85, with `unread` holding only the target (#377) | measured 2026-12-03 (Tiny 2 Lite, firmware 6.2.8.1): of 69 leaves only the pose changed asleep, every settings group kept its values across two sleeps, `on_air` answered every asleep read; the target was not measurable (Static), not answered asleep in CS-1, #377 |
+| 128 | 2026-12-03 | V4L2 controls                                    | the daemon is the only path to the camera besides the standard UVC controls (2)                                                                                                                                                                           | six short commands are also offered as V4L2 menu controls, installed by a udev-run helper; the daemon reports their effect as camera state (2, 5.13)                                                                                                                                                                                                                                                                                                                                                                                        | #66 asks for the short commands in OBS and other V4L2 applications without the daemon; the mappings leave the daemon's frames unchanged                                                                                                                                                                                                                 | measured 2026-12-03 (Tiny 2 Lite, asleep, LED only): the mapping, the write, the cache and the unchanged state; the awake measurement of all six is a release condition                                                                                                                                                             |
