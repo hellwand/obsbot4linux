@@ -5,6 +5,11 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Tiny 2 Lite: `do gimbal.move` takes `time` (0.5 to 10 s, 0x65c4) instead of a `speed` (tilt up to 80 as with a speed): the gimbal arrives after about 1.2 times that time. Every moved axis gets the same time, because with unequal times the slower axis runs past its target (Refs #80).
+- Tiny 2 Lite: `do preset.recall` takes `speed` (10 to 50 degrees per second); without it the recall goes at its usual speed (Refs #80).
+
 ### Fixed
 
 - Tiny 2 Lite: `image.white_balance.temperature` is listed in `unread` while the automatic white balance is on: the camera reports the last manual temperature then, not the automatic one (Fixes #386).

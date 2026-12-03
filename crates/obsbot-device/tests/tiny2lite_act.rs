@@ -72,6 +72,40 @@ fn a_gimbal_move_sends_only_the_move() {
 }
 
 #[test]
+fn a_timed_gimbal_move_sends_the_same_time_for_every_moved_axis() {
+    // 0x65c4: three i32 ms (roll, pitch, yaw), then the targets; one time for all moved axes,
+    // because unequal times make the slower axis run past its target (measured, #80)
+    let (_, frames, data) = run(
+        "gimbal.move",
+        json!({"pan": 20, "tilt": -5, "time": 2.5}),
+        &state(),
+    );
+    assert_eq!(frames, [framed(0x65c4)]);
+    let mut want = Vec::new();
+    for ms in [0i32, 2500, 2500] {
+        want.extend(ms.to_le_bytes());
+    }
+    want.extend(floats(&[-1000.0, 5.0, 20.0]));
+    assert_eq!(data, [want]);
+    // a kept axis gets 0 ms
+    let (_, _, data) = run("gimbal.move", json!({"pan": 20, "time": 2}), &state());
+    assert_eq!(data[0][..12], [0, 0, 0, 0, 0, 0, 0, 0, 0xd0, 7, 0, 0]);
+}
+
+#[test]
+fn a_gimbal_move_takes_a_speed_or_a_time_not_both() {
+    let (cam, _) = model(recorded());
+    let refused = cam
+        .check(
+            "gimbal.move",
+            &params(json!({"pan": 5, "speed": 5, "time": 2})),
+            &state(),
+        )
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict);
+}
+
+#[test]
 fn a_gimbal_move_needs_an_axis() {
     let (cam, _) = model(recorded());
     let refused = cam
@@ -92,6 +126,10 @@ fn a_gimbal_move_with_speed_stays_at_or_below_tilt_80() {
     assert_eq!(refused.path.as_deref(), Some("tilt"));
     assert!(check(json!({"tilt": 80, "speed": 50})).is_ok());
     assert!(check(json!({"tilt": 89})).is_ok());
+    // a time is held to the same measured range (#80: tilt 80 arrives at 0.5 s and 10 s)
+    let refused = check(json!({"tilt": 81, "time": 2})).unwrap_err();
+    assert_eq!(refused.code, ErrorCode::OutOfRange);
+    assert!(check(json!({"tilt": 80, "time": 2})).is_ok());
     assert!(check(json!({"pan": 30, "speed": 100})).is_ok());
 }
 
@@ -256,6 +294,11 @@ fn preset_actions() {
     assert_eq!(frames, [framed(0x39c4)]);
     let mut want = 0u32.to_le_bytes().to_vec();
     want.extend(floats(&[1.0, 1.0, 1.0, 1.0]));
+    assert_eq!(data, [want]);
+    // with a speed: the first scalar is speed / 50 (measured, #80)
+    let (_, _, data) = run("preset.recall", json!({"slot": 0, "speed": 10}), &state());
+    let mut want = 0u32.to_le_bytes().to_vec();
+    want.extend(floats(&[0.2, 1.0, 1.0, 1.0]));
     assert_eq!(data, [want]);
     let (_, frames, _) = run(
         "preset.rename",

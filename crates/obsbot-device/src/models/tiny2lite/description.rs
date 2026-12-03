@@ -486,6 +486,14 @@ pub fn description() -> Description {
                         .unit(Unit::DegPerSecond)
                         .precision(0.1)
                         .optional(),
+                )
+                .param(
+                    // #80: the move takes about 1.2 times this; 100 ms behaves like a plain move
+                    "time",
+                    Setting::number("Time", 0.5, 10.0)
+                        .unit(Unit::Seconds)
+                        .step(0.1)
+                        .optional(),
                 ),
         )
         .action(
@@ -538,7 +546,16 @@ pub fn description() -> Description {
         )
         .action(
             "preset.recall",
-            Action::new("Recall a preset", Asleep::Unknown).param("slot", slot()),
+            Action::new("Recall a preset", Asleep::Unknown)
+                .param("slot", slot())
+                .param(
+                    // #80: the speed scalar follows speed / 50 up to 50 °/s only
+                    "speed",
+                    Setting::number("Speed", 10.0, 50.0)
+                        .unit(Unit::DegPerSecond)
+                        .precision(0.1)
+                        .optional(),
+                ),
         )
         .action(
             "preset.rename",

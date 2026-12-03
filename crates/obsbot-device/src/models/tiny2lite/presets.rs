@@ -164,12 +164,30 @@ pub fn delete(slot: u8, seq: u16) -> Result<[u8; FRAME_SIZE]> {
     Ok(frame(RECEIVER, 0x3984, &(slot as u32).to_le_bytes(), seq))
 }
 
-/// Recall: the slot, then four f32 1.0 as recorded from the vendor app (capture 10).
-pub fn recall(slot: u8, seq: u16) -> Result<[u8; FRAME_SIZE]> {
+/// Slowest and fastest recall speed in degrees per second. The first f32 after the slot is a
+/// scalar of 50 °/s (measured 2026-12-03, #80: 0.2 gives 8.7, 0.5 gives 23.5, 1.0 gives 51.5 to
+/// 54.6 °/s); above 1.0 it does not follow (2.0 gives about 170 °/s, 4.0 is not taken as a
+/// speed), so the range ends at 50.
+pub const RECALL_SPEED_MIN: f32 = 10.0;
+pub const RECALL_SPEED_MAX: f32 = 50.0;
+
+/// Recall: the slot, then four f32 1.0 as recorded from the vendor app (capture 10); with
+/// `speed` the first of them is `speed / 50`.
+pub fn recall(slot: u8, speed: Option<f32>, seq: u16) -> Result<[u8; FRAME_SIZE]> {
     check_slot(slot)?;
+    let scalar = match speed {
+        None => 1.0,
+        Some(s) if (RECALL_SPEED_MIN..=RECALL_SPEED_MAX).contains(&s) => s / RECALL_SPEED_MAX,
+        Some(_) => {
+            return Err(Error::Invalid(
+                "recall speed is 10-50 degrees per second".into(),
+            ));
+        }
+    };
     let mut data = [0u8; 20];
     data[0..4].copy_from_slice(&(slot as u32).to_le_bytes());
-    for i in 1..5 {
+    data[4..8].copy_from_slice(&scalar.to_le_bytes());
+    for i in 2..5 {
         data[i * 4..(i + 1) * 4].copy_from_slice(&1.0f32.to_le_bytes());
     }
     Ok(frame(RECEIVER, 0x39c4, &data, seq))
@@ -631,13 +649,31 @@ mod tests {
     #[test]
     fn recall_matches_capture() {
         assert_captured(
-            recall(0, 0x20).unwrap(),
+            recall(0, None, 0x20).unwrap(),
             "aa2520000c006bdc0a04c4391400d6fb000000000000803f0000803f0000803f0000803f",
         );
         assert_captured(
-            recall(2, 0x26).unwrap(),
+            recall(2, None, 0x26).unwrap(),
             "aa2526000c008bc30a04c4391400af19020000000000803f0000803f0000803f0000803f",
         );
+    }
+
+    #[test]
+    fn recall_speed_is_the_first_scalar_in_units_of_50_degrees_per_second() {
+        // speed 10 (0.2) took 3.6 s for 30 degrees, 50 (1.0) 0.7 s (measured 2026-12-03, #80)
+        let data = |speed| {
+            let f = recall(1, speed, 0).unwrap();
+            hex::encode(&f[16..16 + 20])
+        };
+        assert_eq!(data(Some(10.0)), "01000000cdcc4c3e0000803f0000803f0000803f");
+        assert_eq!(data(None), "010000000000803f0000803f0000803f0000803f");
+        assert_eq!(data(Some(50.0)), data(None), "50 is the capture's 1.0");
+        assert!(recall(1, Some(9.9), 0).is_err());
+        assert!(
+            recall(1, Some(50.1), 0).is_err(),
+            "above 50 the scalar does not follow"
+        );
+        assert!(recall(1, Some(f32::NAN), 0).is_err());
     }
 
     #[test]
@@ -648,7 +684,7 @@ mod tests {
             zoom: 1.0,
         };
         assert!(create(3, pose, 0).is_err());
-        assert!(recall(3, 0).is_err());
+        assert!(recall(3, None, 0).is_err());
         assert!(delete(3, 0).is_err());
         assert!(rename(0, "", 0).is_err());
         assert!(rename(0, "Büro", 0).is_err());

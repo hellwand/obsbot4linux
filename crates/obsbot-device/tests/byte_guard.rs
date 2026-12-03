@@ -466,7 +466,7 @@ fn record() -> Vec<String> {
         rec(
             o,
             format!("presets::recall({slot})"),
-            presets::recall(slot, SEQ),
+            presets::recall(slot, None, SEQ),
         );
     }
     for id in [0u32, 1, 7, 255, u32::MAX] {

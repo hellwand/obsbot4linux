@@ -359,7 +359,7 @@ pub const LEVELS: &[Row] = &[
     row(
         "do:gimbal.move",
         Level::Captured,
-        "capture 18 (`0x6444`); measured 2026-10-25; measured 2026-10-31 (#98: speed 1, 5, 100 °/s; tilt 80, pan 145); measured 2026-11-25 (CAM-17: 90 °/s, pan only and tilt only arrive; tilt 89 at 90 °/s and 180 °/s to tilt 0 do not move)",
+        "capture 18 (`0x6444`); measured 2026-10-25; measured 2026-10-31 (#98: speed 1, 5, 100 °/s; tilt 80, pan 145); measured 2026-11-25 (CAM-17: 90 °/s, pan only and tilt only arrive; tilt 89 at 90 °/s and 180 °/s to tilt 0 do not move); `time`: measured 2026-12-03 (#80, s4–s14)",
     ),
     row(
         "do:gimbal.stop",
@@ -378,7 +378,11 @@ pub const LEVELS: &[Row] = &[
     ),
     row("do:zoom.stop", Level::Measured, "measured 2026-10-31 (#98)"),
     row("do:preset.save", Level::Captured, "capture 10"),
-    row("do:preset.recall", Level::Captured, "capture 10"),
+    row(
+        "do:preset.recall",
+        Level::Captured,
+        "capture 10; `speed`: measured 2026-12-03 (#80, s11, s12)",
+    ),
     row("do:preset.rename", Level::Captured, "capture 10"),
     row(
         "do:preset.delete",

@@ -27,6 +27,8 @@ pub const ZOOM_MOVE_SPEED: [(&str, i32); 3] = [("slow", 10), ("medium", 30), ("f
 /// The highest tilt a `gimbal.move` with `speed` is sent to (U-9, the rule of spec 9.3: the range
 /// narrowed to the measured one). Measured with a speed: tilt 80 arrives (#98); tilt 89 at
 /// 90 °/s does not move the gimbal at all (2026-11-25, CAM-17), so the limit lies in 80..89.
+/// A `time` is held to the same limit: measured with it are tilt -70 and 80 at 0.5 s and 10 s
+/// and pan -145 and 145 (2026-12-03, #80), nothing above tilt 80.
 pub const SPEED_TILT_MAX: f64 = 80.0;
 
 /// A tilt in the units of 4.2 (positive up) as the pose commands take it (pitch, positive down);
@@ -59,8 +61,15 @@ pub fn check(action: &str, params: &Params, state: &State) -> std::result::Resul
         "gimbal.move" if !has("pan") && !has("tilt") => {
             return refuse(ErrorCode::Invalid, action, "give pan, tilt or both");
         }
+        "gimbal.move" if has("speed") && has("time") => {
+            return refuse(
+                ErrorCode::Conflict,
+                "time",
+                "give a speed or a time, not both",
+            );
+        }
         "gimbal.move"
-            if has("speed")
+            if (has("speed") || has("time"))
                 && params
                     .get("tilt")
                     .and_then(Value::as_f64)
@@ -69,7 +78,7 @@ pub fn check(action: &str, params: &Params, state: &State) -> std::result::Resul
             return refuse(
                 ErrorCode::OutOfRange,
                 "tilt",
-                "with a speed, the camera does not move above tilt 80",
+                "with a speed or a time, the camera is not driven above tilt 80",
             );
         }
         "gimbal.turn" if !has("pan_speed") && !has("tilt_speed") => {
@@ -262,9 +271,13 @@ pub fn act(
             let pan = f32_param(params, "pan");
             let pitch = tilt_to_pitch(f32_param(params, "tilt"));
             let seq = link.seq();
-            let f = match f32_param(params, "speed") {
-                Some(speed) => built(cmd::gimbal_pose_speed(pan, pitch, speed, seq))?,
-                None => built(cmd::gimbal_pose(pan, pitch, seq))?,
+            let f = match (f32_param(params, "speed"), f32_param(params, "time")) {
+                (Some(speed), _) => built(cmd::gimbal_pose_speed(pan, pitch, speed, seq))?,
+                (None, Some(time)) => {
+                    let ms = (f64::from(time) * 1000.0).round() as u32;
+                    built(cmd::gimbal_pose_time(pan, pitch, ms, seq))?
+                }
+                (None, None) => built(cmd::gimbal_pose(pan, pitch, seq))?,
             };
             send(link, f)?;
         }
@@ -327,6 +340,7 @@ pub fn act(
         "preset.recall" => {
             let f = built(presets::recall(
                 u8_param(action, params, "slot")?,
+                f32_param(params, "speed"),
                 link.seq(),
             ))?;
             send(link, f)?;

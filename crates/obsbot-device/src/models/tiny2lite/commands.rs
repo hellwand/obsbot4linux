@@ -515,6 +515,34 @@ pub fn gimbal_pose_speed(
     Ok(frame(TRACKING, 0x6544, &data, seq))
 }
 
+/// Shortest and longest duration of a timed gimbal move in milliseconds (measured 2026-12-03,
+/// #80: 100 ms behaves like a plain move).
+pub const GIMBAL_TIME_MIN_MS: u32 = 500;
+pub const GIMBAL_TIME_MAX_MS: u32 = 10_000;
+
+/// Like [`gimbal_pose`], arriving after `ms` milliseconds (0x65c4, joint angles): three i32
+/// times (roll, pitch, yaw), then the three targets. Every moved axis gets the same time and a
+/// kept axis gets 0: with different times the slower axis runs past its target and does not stop
+/// (measured twice, 2026-12-03, #80). The move takes about 1.2 times `ms`.
+pub fn gimbal_pose_time(
+    yaw: Option<f32>,
+    pitch: Option<f32>,
+    ms: u32,
+    seq: u16,
+) -> Result<[u8; FRAME_SIZE]> {
+    if !(GIMBAL_TIME_MIN_MS..=GIMBAL_TIME_MAX_MS).contains(&ms) {
+        return Err(invalid("gimbal time is 0.5-10 seconds"));
+    }
+    let targets = pose_targets(yaw, pitch)?;
+    let ms = ms as i32;
+    let mut data = Vec::with_capacity(24);
+    for t in [0, pitch.map_or(0, |_| ms), yaw.map_or(0, |_| ms)] {
+        data.extend(t.to_le_bytes());
+    }
+    data.extend(f32s(&targets));
+    Ok(frame(TRACKING, 0x65c4, &data, seq))
+}
+
 /// Turns the gimbal at a speed in degrees per second, like a joystick (0x6484: roll, pitch, yaw).
 /// `pan` and `tilt` are obsbot4linux's directions (pan positive = the way `gimbal --pan` turns,
 /// tilt positive = up), 0 stops that axis. It keeps turning until a speed of 0 or
@@ -1011,6 +1039,35 @@ mod tests {
         assert!(gimbal_pose_speed(Some(1.0), None, 181.0, 0).is_err());
         assert!(gimbal_pose_speed(None, None, 5.0, 0).is_err(), "no axis");
         assert!(gimbal_pose_speed(Some(151.0), None, 5.0, 0).is_err());
+    }
+
+    #[test]
+    fn gimbal_pose_time_matches_measurement() {
+        // 2 s, pan 20 only: the kept axes send 0 ms, the yaw 2000 ms (measured, s4)
+        let f = gimbal_pose_time(Some(20.0), None, 2000, 1).unwrap();
+        assert_eq!(&f[10..12], &0x65c4u16.to_le_bytes());
+        assert_eq!(
+            hex::encode(&f[16..16 + 24]),
+            "0000000000000000d007000000007ac400007ac40000a041"
+        );
+    }
+
+    #[test]
+    fn gimbal_pose_time_gives_every_moved_axis_the_same_time() {
+        // different times make the slower axis run past its target and not stop (measured);
+        // so both axes carry the same ms, and a kept axis none
+        let f = gimbal_pose_time(Some(10.0), Some(-5.0), 3000, 0).unwrap();
+        let d = &f[16..16 + 24];
+        let ms = |i: usize| i32::from_le_bytes(d[i * 4..i * 4 + 4].try_into().unwrap());
+        assert_eq!((ms(0), ms(1), ms(2)), (0, 3000, 3000));
+    }
+
+    #[test]
+    fn gimbal_pose_time_refuses_what_the_camera_would_not_time() {
+        assert!(gimbal_pose_time(Some(1.0), None, 499, 0).is_err());
+        assert!(gimbal_pose_time(Some(1.0), None, 10_001, 0).is_err());
+        assert!(gimbal_pose_time(None, None, 1000, 0).is_err(), "no axis");
+        assert!(gimbal_pose_time(Some(151.0), None, 1000, 0).is_err());
     }
 
     #[test]

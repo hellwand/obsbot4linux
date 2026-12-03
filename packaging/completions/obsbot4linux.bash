@@ -47,12 +47,12 @@ _obsbot4linux_values() {
 _obsbot4linux_params() {
     case $1 in
         'factory_reset') REPLY='confirm=' ;;
-        'gimbal.move') REPLY='pan= speed= tilt=' ;;
+        'gimbal.move') REPLY='pan= speed= tilt= time=' ;;
         'gimbal.turn') REPLY='pan_speed= tilt_speed=' ;;
         'power_on.set_pose') REPLY='pose=' ;;
         'power_on.use_preset') REPLY='slot=' ;;
         'preset.delete') REPLY='slot=' ;;
-        'preset.recall') REPLY='slot=' ;;
+        'preset.recall') REPLY='slot= speed=' ;;
         'preset.rename') REPLY='name= slot=' ;;
         'preset.save') REPLY='name= pose= slot=' ;;
         'view.delete') REPLY='id=' ;;

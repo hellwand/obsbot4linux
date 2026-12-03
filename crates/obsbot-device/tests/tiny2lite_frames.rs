@@ -153,6 +153,17 @@ fn action_rows() -> Vec<(&'static str, Value, Vec<Frame>)> {
             json!({"tilt": 80, "speed": 100}),
             vec![framed(0x6544)],
         ),
+        (
+            "gimbal.move",
+            // the boundaries with a time: 0.5 s and 10 s, tilt 80 (#80)
+            json!({"pan": 145, "tilt": 80, "time": 0.5}),
+            vec![framed(0x65c4)],
+        ),
+        (
+            "gimbal.move",
+            json!({"pan": -145, "time": 10}),
+            vec![framed(0x65c4)],
+        ),
         ("gimbal.stop", json!({}), vec![framed(0x6704)]),
         (
             "gimbal.turn",
@@ -173,6 +184,11 @@ fn action_rows() -> Vec<(&'static str, Value, Vec<Frame>)> {
             vec![framed(0x3e04), framed(0x3a84)],
         ),
         ("preset.recall", json!({"slot": 2}), vec![framed(0x39c4)]),
+        (
+            "preset.recall",
+            json!({"slot": 2, "speed": 10}),
+            vec![framed(0x39c4)],
+        ),
         (
             "preset.rename",
             json!({"slot": 0, "name": name32}),

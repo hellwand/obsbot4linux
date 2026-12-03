@@ -120,6 +120,7 @@ pub const ENTRIES: &[SendEntry] = &[
     // framed actions
     framed(TRACKING, 0x6444, "capture 18"),
     framed(TRACKING, 0x6544, "measured 2026-10-31 (#98); limits U-9"),
+    framed(TRACKING, 0x65c4, "measured 2026-12-03 (#80)"),
     framed(TRACKING, 0x6704, "measured 2026-10-31 (#98)"),
     framed(TRACKING, 0x6484, "capture 10"),
     framed(TRACKING, 0x6884, "capture 11; speeds slow and fast U-12"),
@@ -127,7 +128,11 @@ pub const ENTRIES: &[SendEntry] = &[
     framed(TRACKING, 0x3944, "capture 10"),
     framed(TRACKING, 0x3e04, "capture 10"),
     framed(TRACKING, 0x3a84, "capture 10"),
-    framed(TRACKING, 0x39c4, "capture 10"),
+    framed(
+        TRACKING,
+        0x39c4,
+        "capture 10; speed: measured 2026-12-03 (#80)",
+    ),
     framed(TRACKING, 0x3984, "capture 10; CS-2 capture F (CAM-18)"),
     framed(TRACKING, 0x1384, "capture 11"),
     framed(TRACKING, 0x1544, "capture 11"),
