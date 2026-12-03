@@ -188,9 +188,16 @@ fn pose_of(v: &Value) -> Option<Pose> {
 
 /// The live pose (query `0x0043` on receiver 3) and the zoom factor (query `0x6804`), as the
 /// pose-taking actions use it (4.4). Angles to a tenth of a degree, the zoom kept within
-/// 1.0–4.0.
+/// 1.0–4.0. While the gimbal turns to the sleep pose or back from it the camera still reports
+/// awake, and a pose read then is one of the turn, in range or not (#328): no pose is taken.
 pub fn live_pose(link: &mut Link, ctx: &Ctx) -> Result<Pose> {
     let d = link.query(FRAMED, GIMBAL, 0x0043, ctx)?;
+    if decode::sleep_turn(&d) {
+        return Err(CameraError::Io(
+            "not sent: the gimbal is moving to or from its sleep pose; the pose was not taken"
+                .into(),
+        ));
+    }
     let i16_at = |i: usize| d.get(i..i + 2).map(|b| i16::from_le_bytes([b[0], b[1]]));
     let tenths = |v: i16| (f64::from(v) / 10.0).round() / 10.0;
     let (Some(pitch), Some(yaw)) = (i16_at(8), i16_at(10)) else {
@@ -204,11 +211,11 @@ pub fn live_pose(link: &mut Link, ctx: &Ctx) -> Result<Pose> {
         zoom: (zoom as f32).clamp(1.0, MAX_ZOOM),
     };
     // a pose the builders refuse is named here, so the refusal says which value it was (#328;
-    // asleep the camera turns to tilt -85)
+    // the camera turns to tilt -85 when it falls asleep)
     if !cmd::gimbal_angles_ok(pose.pan, pose.tilt) || pose.zoom.is_nan() {
         return Err(CameraError::Io(format!(
             "not sent: the live pose reads pan {} tilt {} zoom {zoom}, outside pan -150..150, \
-             tilt -70..90, zoom 1.0-4.0 (asleep, the camera turns to tilt -85)",
+             tilt -70..90, zoom 1.0-4.0 (the camera turns to tilt -85 when it falls asleep)",
             pose.pan, pose.tilt
         )));
     }

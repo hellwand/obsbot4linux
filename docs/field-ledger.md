@@ -121,6 +121,16 @@ follows 1–3 s after the write, #81; the target-lock status about 1 s). Per-lea
 "Live pose" below means query `0x0043` rcv 3 plus query `0x6804`, as for `gimbal.pan`,
 `gimbal.tilt` and `zoom.factor`.
 
+Byte 26 of the `0x0043` answer is `0x11` at rest and `0x41` while the gimbal turns to the sleep pose
+(from the first answer after the camera starts to fall asleep) and from it after a wake (measured
+2026-12-03, `sleep.auto.seconds` 10, 10 Hz, #328). The camera still reports `asleep: no` during
+those turns, for about 1.5 s before it reports asleep and at least 0.3 s after a wake. Every
+action that takes the live pose without a `pose` parameter refuses while bit `0x40` is set ("the
+gimbal is moving to or from its sleep pose; the pose was not taken"), because the pose read then
+is one of the turn and may lie inside the tilt range. A `gimbal.move` of about 1.5 s leaves the
+byte at `0x11`. Not measured: the turn of an explicit `sleep` (the byte is expected to behave the
+same), and any other value of the byte.
+
 | Action                 | Frames, in order                                                                                                                                                                                                          | Effect and readback                                                                                                                                                                                                                                   | Evidence                                                                                                                                                                                                                               | §9.3 | Asleep                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ---------------------------------- |
 | `gimbal.move`          | framed `0x6444`: f32 roll, pitch, yaw, −1000 keeps an axis. With `speed`: framed `0x6544`: 3 × f32 speed, then the three targets; with `speed`: speed 1–100 °/s and tilt at most 80 (U-9, narrowed to the measured range) | live pose; while the tracking is on: CAM-34                                                                                                                                                                                                           | capture 18 (`0x6444`); measured 2026-10-25; measured 2026-10-31 (#98: speed 1, 5, 100 °/s; tilt 80, pan 145); measured 2026-11-25 (CAM-17: 90 °/s, pan only and tilt only arrive; tilt 89 at 90 °/s and 180 °/s to tilt 0 do not move) |      | unknown                            |

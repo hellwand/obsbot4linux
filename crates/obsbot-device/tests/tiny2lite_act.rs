@@ -484,3 +484,76 @@ fn a_live_pose_outside_the_range_is_refused_with_its_values() {
     assert!(why.contains("tilt -85"), "{why}");
     assert!(commands(&log).is_empty(), "nothing sent");
 }
+
+/// `0x0043` answers recorded 2026-12-03 (#328) with `sleep.auto.seconds` 10 on a Tiny 2 Lite
+/// (fw 6.2.8.1); the camera reported `asleep: no` for every one of them.
+/// The first answer of the auto-sleep descent: the gimbal has not moved yet (tilt +4.47).
+const DESCENT_START: &str = "0bff0f08cc27000041fec1fc0000d6ff00000c08000000000101410000000000";
+/// 0.2 s later, in the descent: tilt -11.55, in range (F1 of #328 stored such a pose).
+const DESCENT: &str = "0cffad0dc22700008304ccfc2200e225ceff9b0d000000000101410000000000";
+/// 0.1 s after the camera started to wake: tilt -61.14, in range (D'2 of #328 stored tilt -59.9).
+const WAKE_RISE: &str = "d4fe492055270000e217affc730091d84000941f000000000101410000000000";
+/// 0.1 s after the wake rise ended: tilt +3.64, the gimbal is back.
+const WOKEN: &str = "f3fe4a085e27000094fe94fc2600d01339004708000000000101110000000000";
+
+fn recorded_pose(answer: &str) -> Vec<u8> {
+    hex::decode(answer).unwrap()
+}
+
+/// The pose-taking actions without a pose, with the parameters that make them valid.
+const POSE_TAKING: [(&str, &str); 5] = [
+    ("power_on.use_current", "{}"),
+    ("preset.save", r#"{"slot": 1}"#),
+    ("view.save", r#"{"name": "Door"}"#),
+    ("zone.return_here", "{}"),
+    ("hand.return_here", "{}"),
+];
+
+#[test]
+fn a_pose_read_while_the_gimbal_turns_to_or_from_sleep_is_never_taken() {
+    // #328: the camera reports awake while its gimbal turns to the sleep pose and again right
+    // after a wake. A pose read then is a pose of the turn, inside the range (tilt -11.55, -61.14,
+    // even the not yet moved +4.47), so the range check cannot see it and the action stored it.
+    for (action, p) in POSE_TAKING {
+        for answer in [DESCENT_START, DESCENT, WAKE_RISE] {
+            let (mut cam, log) = model(recorded().answer(0x03, 0x0043, &recorded_pose(answer)));
+            let p = params(serde_json::from_str(p).unwrap());
+            cam.check(action, &p, &state()).unwrap();
+            let r = cam.act(action, &p, &state(), &Ctx::none());
+            let Err(CameraError::Io(why)) = r else {
+                panic!("{action} {answer}: {r:?}");
+            };
+            assert!(why.contains("moving to or from its sleep pose"), "{why}");
+            assert!(commands(&log).is_empty(), "{action}: nothing sent");
+        }
+    }
+}
+
+#[test]
+fn the_same_pose_is_taken_once_the_turn_is_over() {
+    // the refusal rests on byte 26 alone: the descent answer with the byte of a settled gimbal,
+    // and the answer after the wake, are taken
+    let mut settled_descent = recorded_pose(DESCENT);
+    settled_descent[26] = 0x11;
+    for pose in [settled_descent, recorded_pose(WOKEN)] {
+        for (action, p) in POSE_TAKING {
+            let (mut cam, log) = model(recorded().answer(0x03, 0x0043, &pose));
+            let p = params(serde_json::from_str(p).unwrap());
+            cam.check(action, &p, &state()).unwrap();
+            cam.act(action, &p, &state(), &Ctx::none()).unwrap();
+            assert!(!commands(&log).is_empty(), "{action}: sent");
+        }
+    }
+}
+
+#[test]
+fn a_given_pose_needs_no_live_read_and_is_not_refused() {
+    // power_on.set_pose and the preset of a given pose never read 0x0043
+    let mut turning = recorded_pose(DESCENT);
+    turning[26] = 0x41;
+    let (mut cam, log) = model(recorded().answer(0x03, 0x0043, &turning));
+    let p = params(json!({"slot": 1, "pose": {"pan": 5, "tilt": 5, "zoom": 1}}));
+    cam.check("preset.save", &p, &state()).unwrap();
+    cam.act("preset.save", &p, &state(), &Ctx::none()).unwrap();
+    assert!(!commands(&log).is_empty());
+}

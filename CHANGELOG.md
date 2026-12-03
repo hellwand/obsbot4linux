@@ -24,6 +24,16 @@ All notable changes to OBSBot4Linux. The format follows
   and a rename changes the name (#373).
 - Tiny 2 Lite: `preset.delete` sends only the delete frame, as the vendor app does; the extra
   cleared-settings frame (`0x3d84`) is no longer sent (#380).
+- Tiny 2 Lite: `power_on.use_current`, `preset.save`, `view.save`, `zone.return_here` and
+  `hand.return_here` without a pose no longer take a pose while the gimbal turns to the sleep
+  pose or back from it. The camera reports `asleep: no` during these turns (the gimbal starts down
+  about 1.5 s before it reports asleep, and is still rising for at least 0.3 s after a wake), so
+  the action read a pose of the turn: refused with "pan -8.1 tilt -70.4 ... outside" once the
+  tilt was below -70, and stored without any error while it was still inside the range (tilt -12
+  and -67.1 were stored). The live pose answer carries the turn in byte 26 (`0x41`, else `0x11`);
+  the action is now refused with "the gimbal is moving to or from its sleep pose; the pose was not
+  taken" and nothing is sent. The `asleep` pre-read of 1.0.0 did not close this, because the
+  `asleep` flag itself is late (#328).
 
 ## [1.0.1] - 2026-11-26
 

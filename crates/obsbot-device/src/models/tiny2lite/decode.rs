@@ -223,6 +223,15 @@ pub fn pose(d: &[u8]) -> Option<Values> {
     Some(v)
 }
 
+/// Byte 26 of the answer to `0x0043`: `0x11` at rest, `0x41` while the gimbal turns to the sleep
+/// pose (from the first answer after the camera starts to fall asleep) and from it after a wake.
+/// Measured 2026-12-03 (#328): 9 of 9 answers of each of the two turns carry `0x41`, none of the
+/// other 278 does, and a `gimbal.move` (about 1.5 s) leaves it at `0x11`. The camera still reports
+/// `asleep: no` for that whole time.
+pub fn sleep_turn(d: &[u8]) -> bool {
+    d.get(26).is_some_and(|b| b & 0x40 != 0)
+}
+
 /// The zoom factor of the answer to `0x6804` (f32).
 pub fn zoom_factor(d: &[u8]) -> Option<f64> {
     f32_at(d, 0)
@@ -679,6 +688,19 @@ mod tests {
             (&v["hand.side"], &v["zone.enabled"], &v["gimbal.invert"]),
             (&json!("left"), &json!(true), &json!(true))
         );
+    }
+
+    #[test]
+    fn the_sleep_turn_is_bit_0x40_of_byte_26() {
+        // two answers measured 2026-12-03 (#328): settled (0x11) and in the descent (0x41)
+        let settled =
+            hex::decode("0bff0f08cc270000".to_owned() + "0000d6ff00000c08000000000101110000000000")
+                .unwrap();
+        let mut turning = settled.clone();
+        turning[26] = 0x41;
+        assert!(!sleep_turn(&settled));
+        assert!(sleep_turn(&turning));
+        assert!(!sleep_turn(&settled[..26]), "a short answer is no turn");
     }
 
     #[test]
