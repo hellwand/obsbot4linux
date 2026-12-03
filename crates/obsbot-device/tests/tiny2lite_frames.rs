@@ -178,11 +178,7 @@ fn action_rows() -> Vec<(&'static str, Value, Vec<Frame>)> {
             json!({"slot": 0, "name": name32}),
             vec![framed(0x3a84)],
         ),
-        (
-            "preset.delete",
-            json!({"slot": 2}),
-            vec![framed(0x3984), framed(0x3d84)],
-        ),
+        ("preset.delete", json!({"slot": 2}), vec![framed(0x3984)]),
         (
             "view.save",
             json!({"name": "a", "pose": pose_lo}),

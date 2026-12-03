@@ -264,7 +264,7 @@ fn preset_actions() {
     );
     assert_eq!(frames, [framed(0x3a84)]);
     let (_, frames, data) = run("preset.delete", json!({"slot": 0}), &state());
-    assert_eq!(frames, [framed(0x3984), framed(0x3d84)]);
+    assert_eq!(frames, [framed(0x3984)]);
     assert_eq!(data[0], 0u32.to_le_bytes());
 }
 

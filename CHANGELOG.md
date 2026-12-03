@@ -5,6 +5,11 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Tiny 2 Lite: `preset.delete` sends only the delete frame the vendor app sends; the extra
+  cleared-settings frame (`0x3d84`) is no longer sent (#380).
+
 ## [1.0.1] - 2026-11-26
 
 The visible fix (no stale target frame in Static) pairs with obsbot4linux-dux (widget) 1.0.1.

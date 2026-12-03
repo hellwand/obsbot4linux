@@ -17,14 +17,6 @@ pub const MAX_NAME: usize = 32;
 pub const MAX_ZOOM: f32 = 4.0;
 const NAME_OFFSET: usize = 10;
 
-/// Per-preset picture settings the vendor app writes after a delete (capture 10): everything
-/// "not set".
-const PICTURE_SETTINGS_CLEARED: [u8; 44] = [
-    0x00, 0x00, 0x00, 0x00, 0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x80, 0xff, 0xff, 0xff,
-    0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0x00, 0xff, 0xff, 0xff,
-    0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-];
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Pose {
     /// Degrees, positive turns the camera to its left.
@@ -164,13 +156,12 @@ pub fn free_view_id(taken: &[u32]) -> u32 {
     (0..).find(|id| !taken.contains(id)).unwrap_or(0)
 }
 
-/// Delete is two frames, the delete and the cleared picture settings, about 100 ms apart.
-pub fn delete(slot: u8, seq1: u16, seq2: u16) -> Result<[[u8; FRAME_SIZE]; 2]> {
+/// Delete is one frame, `0x3984` with the slot. The vendor app sends nothing else: the CS-2
+/// capture F (OBSBOT Center 2.0.15.186, firmware 6.2.8.1, CAM-18) holds this one frame for a
+/// delete and no `0x3d84` after it.
+pub fn delete(slot: u8, seq: u16) -> Result<[u8; FRAME_SIZE]> {
     check_slot(slot)?;
-    Ok([
-        frame(RECEIVER, 0x3984, &(slot as u32).to_le_bytes(), seq1),
-        frame(RECEIVER, 0x3d84, &PICTURE_SETTINGS_CLEARED, seq2),
-    ])
+    Ok(frame(RECEIVER, 0x3984, &(slot as u32).to_le_bytes(), seq))
 }
 
 /// Recall: the slot, then four f32 1.0 as recorded from the vendor app (capture 10).
@@ -419,11 +410,10 @@ mod tests {
 
     #[test]
     fn delete_matches_capture() {
-        let [d, c] = delete(1, 362, 363).unwrap();
-        assert_captured(d, "aa256a010c0075780a0484390400bffb01000000");
+        // the vendor app's delete of slot 1 in CS-2 capture F: this one frame, no 0x3d84 after it
         assert_captured(
-            c,
-            "aa256b010c00257e0a04843d2c002a5f00000000feffffffffffffff80ffffffffffffff00000000ffffffff00ffffffffffffffff00000000000000",
+            delete(1, 0x18).unwrap(),
+            "aa2518000c00db090a0484390400bffb01000000",
         );
     }
 
@@ -659,7 +649,7 @@ mod tests {
         };
         assert!(create(3, pose, 0).is_err());
         assert!(recall(3, 0).is_err());
-        assert!(delete(3, 0, 1).is_err());
+        assert!(delete(3, 0).is_err());
         assert!(rename(0, "", 0).is_err());
         assert!(rename(0, "Büro", 0).is_err());
         assert!(create(0, Pose { zoom: 0.5, ..pose }, 0).is_err());

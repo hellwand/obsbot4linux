@@ -334,12 +334,10 @@ pub fn act(
             send(link, f)?;
         }
         "preset.delete" => {
-            // the delete, then the cleared settings block 100 ms later (capture 10); which
-            // preset the second frame addresses is CAM-18
+            // one frame, as the vendor app sends it (CS-2 capture F, CAM-18)
             let slot = u8_param(action, params, "slot")?;
-            let (a, b) = (link.seq(), link.seq());
-            let [delete, cleared] = built(presets::delete(slot, a, b))?;
-            link.pair(FRAMED, &delete, &cleared, ctx)?;
+            let f = built(presets::delete(slot, link.seq()))?;
+            send(link, f)?;
         }
         "view.save" => {
             let name = str_param(action, params, "name")?;
