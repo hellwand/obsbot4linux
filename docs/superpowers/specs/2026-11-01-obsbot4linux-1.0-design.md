@@ -1714,10 +1714,10 @@ its own description. It replaces 0.13's `check-readback.sh`.
   requests its own leaf or action needs, and printed as `setup for <action>: ...`: a stop starts
   the matching move (`gimbal.turn`, `zoom.move` to the far end of its range); `hand.return_clear`
   sets a hand return pose when none is set; `hand.area_reset` writes a pan range that differs
-  from the current one; `view.go`, `preset.recall`, `power_on.go` and `zone.go_return` first move
+  from the current one and from the -45..45 default the reset writes; `view.go`, `preset.recall`, `power_on.go` and `zone.go_return` first move
   the gimbal 40 degrees of pan away from the pose they go to; a rename uses the other of two
   names. It is the script's set-up, not a command sequence of the daemon or a client (section
-  2); an asleep row does it before it sleeps. A set-up that is refused makes the row `not run`.
+  2); an asleep row does it before it sleeps. A set-up that is refused makes the row `not run`. A stop row's move is stopped again on every exit path of the row (refused stop, set-up refused, after the wake).
 - **Asleep rows** (with `--asleep`), for every writable leaf and action whose `asleep` is
   `unknown`: `do sleep`, wait up to 30 s for `asleep:true`, send the write or the action,
   record the reply; `do wake`, wait up to 30 s for `asleep:false`, then wait up to 70 s for
