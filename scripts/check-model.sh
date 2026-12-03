@@ -35,6 +35,9 @@
 # value (a value read while the leaf's `requires` were not met is its automatic control's: it
 # is written back only while the `requires` hold and within the bounds, else it is named), the
 # script's own presets and views are deleted, a turn is stopped and the pose is moved back.
+# A row whose action would find nothing to change on a camera at rest (a stop with nothing
+# moving, a clear of an unset pose, a reset of a default area, a rename to the same name, a move
+# to the pose the camera is at) first gets a set-up of its own (`prepare_row`, #373).
 # Output: one line per row and a results file (tab-separated).
 #
 # `--observe` answers the questions it can measure itself and asks only the rest. Starting the
@@ -610,9 +613,15 @@ resync_own() {
 # bool (`confirm=true` reaches only the rows of --destructive) or the text `check`. A preset
 # slot or a view id is the script's own item, or `__none__` when there is none yet.
 params_of() {
-	local saved=${2:-$PRESET_SAVED} view=${3:-$OWN_VIEW} live_preset=""
+	local saved=${2:-$PRESET_SAVED} view=${3:-$OWN_VIEW} live_preset="" rename=renamed cur=""
 	[ "$saved" = 1 ] && live_preset=$OWN_PRESET
-	jq -r --arg a "$1" --arg own_preset "$OWN_PRESET" --arg live_preset "$live_preset" --arg own_view "$view" "$JQ_NUM"'
+	# a rename must change the name (#373): the other of two names, whichever the item has now
+	case $1 in
+	view.rename) cur=$(full_state 2>/dev/null | jq -r --arg i "$view" '.views[]? | select(.id == ($i | tonumber? // -1)) | .name') ;;
+	preset.rename) cur=$(full_state 2>/dev/null | jq -r --arg i "$live_preset" '.presets[]? | select(.slot == ($i | tonumber? // -1)) | .name') ;;
+	esac
+	[ "$cur" = renamed ] && rename=check
+	jq -r --arg a "$1" --arg rename "$rename" --arg own_preset "$OWN_PRESET" --arg live_preset "$live_preset" --arg own_view "$view" "$JQ_NUM"'
         def own($key):
             if $key == "slot" and ($a | startswith("preset.") or . == "power_on.use_preset") then
                 (if $a == "preset.save" then $own_preset else $live_preset end)
@@ -623,7 +632,7 @@ params_of() {
             elif $s.default != null then ($s.default | num | tostring)
             elif $s.type == "bool" then "true"
             elif $s.type == "enum" then $s.writable[0]
-            elif $s.type == "string" then "check"
+            elif $s.type == "string" then (if $a | endswith(".rename") then $rename else "check" end)
             elif $s.type == "pose" then
                 [mid($s.min.pan; $s.max.pan; null; $s.precision.pan),
                  mid($s.min.tilt; $s.max.tilt; null; $s.precision.tilt),
@@ -836,6 +845,94 @@ observed() {
 	return 1
 }
 
+# A row whose action would find nothing to change on a camera at rest cannot show an effect, so
+# neither --observe nor a person watching can answer it (#373). Each such row gets a set-up
+# first, made only of the requests its own leaf or action needs; this is the script's set-up,
+# not a command sequence of the daemon or a client (spec 2). Prints what it does; fails when a
+# request is refused. Run awake, before the row's baseline (an asleep row before it sleeps).
+#   a stop:                   the matching move (`gimbal.turn`, `zoom.move` to the far end)
+#   hand.return_clear:        a hand return pose, when there is none
+#   hand.area_reset:          a pan range that differs from the current one
+#   view.go, preset.recall,
+#   power_on.go, zone.go_return: the gimbal moved away from the pose the action goes to
+prepare_row() {
+	local action=$1 st value req reqs params far
+	case $action in
+	gimbal.stop | zoom.stop)
+		local move=gimbal.turn
+		[ "$action" = zoom.stop ] && move=zoom.move
+		mapfile -t params < <(params_of "$move")
+		if [ "$move" = zoom.move ]; then
+			st=$(full_state) || return 1
+			far=$(jq -rn --argjson st "$st" --argjson d "$DESC" "$JQ_NUM"'$d.actions["zoom.move"].params.factor as $f
+                | if ($st.zoom.factor // 1) < ($f.min + $f.max) / 2 then $f.max else $f.min end | num | tostring')
+			params=("${params[@]/#factor=*/factor=$far}")
+		fi
+		echo "  setup for $action: do $move ${params[*]}"
+		TURN_STOPS+=("$action")
+		cli "do" "$move" "${params[@]}" >/dev/null 2>&1
+		;;
+	hand.return_clear)
+		st=$(full_state) || return 1
+		[ "$(leaf "$st" hand.return)" = null ] || return 0
+		echo "  setup for $action: do hand.return_here"
+		cli "do" hand.return_here >/dev/null 2>&1
+		;;
+	hand.area_reset)
+		st=$(full_state) || return 1
+		value=$(jq -cn --argjson st "$st" --argjson d "$DESC" '$d.settings["hand.area.pan"] as $s
+            | def q($k): {min: (($s.min.min / $k) | round), max: (($s.max.max / $k) | round)};
+              (if q(2) == $st.hand.area.pan then q(4) else q(2) end)')
+		mapfile -t reqs < <(setup_of hand.area.pan)
+		for req in "${reqs[@]}"; do
+			[ -n "$req" ] || continue
+			echo "  setup for $action: set $req"
+			CHANGED+=("${req%%=*}")
+			cli set "$req" >/dev/null 2>&1 || return 1
+		done
+		echo "  setup for $action: set hand.area.pan=$(text "$value")"
+		CHANGED+=(hand.area.pan)
+		cli set "hand.area.pan=$(text "$value")" >/dev/null 2>&1
+		;;
+	view.go | preset.recall | power_on.go | zone.go_return)
+		move_away "$action"
+		;;
+	esac
+}
+
+# The gimbal moved 40 degrees (pan) away from the pose action $1 goes to, and waited for until
+# the state shows it (and, with --observe, has settled). An action that has no pose to go to
+# (none stored) is left as it is, as is a zone return pose that does not exist yet: it is set
+# here first, as the row's own `zone.return_here`.
+move_away() {
+	local action=$1 st target pan until
+	st=$(full_state) || return 1
+	target=$(jq -c --arg a "$action" --arg view "$OWN_VIEW" --arg slot "$OWN_PRESET" '
+        (if $a == "view.go" then (.views[]? | select(.id == ($view | tonumber? // -1)) | .pose)
+         elif $a == "preset.recall" then (.presets[]? | select(.slot == ($slot | tonumber? // -1)) | .pose)
+         elif $a == "power_on.go" then .power_on.start.pose
+         else .zone.return end) // empty' <<<"$st")
+	if [ -z "$target" ] && [ "$action" = zone.go_return ]; then
+		echo "  setup for $action: do zone.return_here"
+		cli "do" zone.return_here >/dev/null 2>&1 || return 1
+		target=$(full_state | jq -c '.zone.return // empty')
+	fi
+	[ -n "$target" ] || return 0
+	pan=$(jq -rn --argjson t "$target" --argjson d "$DESC" "$JQ_NUM"'$d.actions["gimbal.move"].params.pan as $p
+        | ($t.pan + 40) as $up | (if $up <= $p.max then $up else $t.pan - 40 end) | num | tostring')
+	echo "  setup for $action: do gimbal.move pan=$pan (the pose it goes to: $target)"
+	cli "do" gimbal.move "pan=$pan" >/dev/null 2>&1 || return 1
+	until=$(($(date +%s) + WAIT))
+	while :; do
+		st=$(full_state) || return 1
+		jq -e --argjson p "$pan" '(.gimbal.pan - $p) | fabs < 2' <<<"$st" >/dev/null 2>&1 && break
+		[ "$(date +%s)" -lt "$until" ] || return 1
+		sleep "$POLL"
+	done
+	[ "$OBSERVE" = 1 ] && settled_state gimbal >/dev/null
+	return 0
+}
+
 action_row() {
 	local action=$1 before after reply params code stop base=""
 	local how="action (person in view)"
@@ -851,6 +948,10 @@ action_row() {
 	fi
 	MOVED=1
 	[ -n "$stop" ] && TURN_STOPS+=("$stop")
+	if ! prepare_row "$action"; then
+		record action "$action" "${params[*]}" "not run: set-up refused" "" "" "$how"
+		return
+	fi
 	if [ "$OBSERVE" = 1 ]; then
 		base=$(full_state)
 		grab base
@@ -1040,6 +1141,10 @@ asleep_row() {
 		value="${params[*]}"
 		MOVED=1
 		[ -n "$stop" ] && TURN_STOPS+=("$stop")
+		prepare_row "$name" || {
+			record asleep "$name" "$value" "not run: set-up refused" "" "" "$how"
+			return
+		}
 		if [ "$OBSERVE" = 1 ]; then
 			base=$(full_state)
 			grab base

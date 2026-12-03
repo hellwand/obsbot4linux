@@ -1707,6 +1707,17 @@ its own description. It replaces 0.13's `check-readback.sh`.
   action, runs it, and prints the state change it saw (paths before and after). The person
   compares that change and the visible effect with the effect column of the model's ledger
   and answers pass or fail. Rows that need a person in view are marked.
+- **Set-up of rows that could show nothing.** On a camera at rest (after a factory reset every
+  stored pose equals the live one) some rows have no effect to show: a stop with nothing moving,
+  a clear of a pose that is not set, a reset of a default area, a rename to the same name, a
+  move to the pose the camera is at. Each such row gets a set-up first, made only of the
+  requests its own leaf or action needs, and printed as `setup for <action>: ...`: a stop starts
+  the matching move (`gimbal.turn`, `zoom.move` to the far end of its range); `hand.return_clear`
+  sets a hand return pose when none is set; `hand.area_reset` writes a pan range that differs
+  from the current one; `view.go`, `preset.recall`, `power_on.go` and `zone.go_return` first move
+  the gimbal 40 degrees of pan away from the pose they go to; a rename uses the other of two
+  names. It is the script's set-up, not a command sequence of the daemon or a client (section
+  2); an asleep row does it before it sleeps. A set-up that is refused makes the row `not run`.
 - **Asleep rows** (with `--asleep`), for every writable leaf and action whose `asleep` is
   `unknown`: `do sleep`, wait up to 30 s for `asleep:true`, send the write or the action,
   record the reply; `do wake`, wait up to 30 s for `asleep:false`, then wait up to 70 s for

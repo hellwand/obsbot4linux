@@ -5,6 +5,14 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `scripts/check-model.sh`: rows that could show no effect on a camera at rest now get a set-up
+  of their own, made only of the requests their leaf or action needs: a stop starts its move
+  first, `hand.return_clear` and `hand.area_reset` find something to clear or reset, `view.go`,
+  `preset.recall`, `power_on.go` and `zone.go_return` start from a pose away from their target,
+  and a rename changes the name (#373).
+
 ## [1.0.1] - 2026-11-26
 
 The visible fix (no stale target frame in Static) pairs with obsbot4linux-dux (widget) 1.0.1.
