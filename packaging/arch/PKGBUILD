@@ -48,6 +48,9 @@ check() {
 package() {
   cd "$_src"
   install -Dm755 target/release/obsbot4linux{,d} -t "$pkgdir/usr/bin"
+  # run as root by the udev rule, which maps the camera's V4L2 controls on every plug
+  install -Dm755 target/release/obsbot4linux-v4l2map -t "$pkgdir/usr/lib/obsbot4linux"
+  install -Dm644 packaging/udev/70-obsbot4linux-v4l2.rules -t "$pkgdir/usr/lib/udev/rules.d"
   install -Dm644 packaging/systemd/obsbot4linux.{socket,service} -t "$pkgdir/usr/lib/systemd/user"
   install -Dm644 packaging/completions/obsbot4linux.bash "$pkgdir/usr/share/bash-completion/completions/obsbot4linux"
   install -Dm644 packaging/completions/_obsbot4linux -t "$pkgdir/usr/share/zsh/site-functions"

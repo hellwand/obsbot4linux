@@ -159,8 +159,9 @@ jobs:
           ver=$VER
           mkdir dist
           dir=obsbot4linux-$ver-$ARCH-linux
-          mkdir -p "$dir/systemd" "$dir/completions"
-          cp target/release/obsbot4linux target/release/obsbot4linuxd "$dir"
+          mkdir -p "$dir/systemd" "$dir/completions" "$dir/udev"
+          cp target/release/obsbot4linux target/release/obsbot4linuxd target/release/obsbot4linux-v4l2map "$dir"
+          cp packaging/udev/* "$dir/udev"
           cp README.md CHANGELOG.md LICENSE schema/protocol-2.json "$dir"
           cp packaging/systemd/* "$dir/systemd"
           cp packaging/completions/* "$dir/completions"
@@ -177,6 +178,7 @@ jobs:
           path: |
             target/release/obsbot4linux
             target/release/obsbot4linuxd
+            target/release/obsbot4linux-v4l2map
           if-no-files-found: error
 
   deb:
@@ -212,7 +214,7 @@ jobs:
           ver=$VER
           mkdir dist
           # no rebuild: package the binaries from the binary job (artifacts drop the mode)
-          chmod +x target/release/obsbot4linux target/release/obsbot4linuxd
+          chmod +x target/release/obsbot4linux target/release/obsbot4linuxd target/release/obsbot4linux-v4l2map
           cargo deb -p obsbot4linux --no-build --deb-revision "" -o "dist/obsbot4linux_${ver}_$DEB.deb"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -249,7 +251,7 @@ jobs:
         run: |
           ver=$VER
           mkdir dist
-          chmod +x target/release/obsbot4linux target/release/obsbot4linuxd
+          chmod +x target/release/obsbot4linux target/release/obsbot4linuxd target/release/obsbot4linux-v4l2map
           # RPM allows no "-" in a version: 1.0.0-rc.1 is 1.0.0~rc.1, which sorts before 1.0.0
           rpmver=$(printf '%s' "$ver" | tr - '~')
           cargo generate-rpm -p crates/obsbot4linux -s "version = \"$rpmver\"" \
@@ -317,8 +319,8 @@ jobs:
             *.deb) bsdtar -xOf "$pkg" 'data.tar*' > payload ;;
             *) cp "$pkg" payload ;;
             esac
-            for name in obsbot4linux obsbot4linuxd; do
-              bin=$(bsdtar -tf payload | grep -E "(usr/bin|-linux)/$name\$")
+            for name in obsbot4linux obsbot4linuxd obsbot4linux-v4l2map; do
+              bin=$(bsdtar -tf payload | grep -E "(usr/bin|usr/lib/obsbot4linux|-linux)/$name\$")
               bsdtar -xOf payload "$bin" > binary
               info=$(file -b binary)
               echo "$pkg $name: $info"
@@ -339,8 +341,8 @@ jobs:
             *.deb) bsdtar -xOf "$pkg" 'data.tar*' > payload ;;
             *) cp "$pkg" payload ;;
             esac
-            for name in obsbot4linux obsbot4linuxd; do
-              bin=$(bsdtar -tf payload | grep -E "(usr/bin|-linux)/$name\$")
+            for name in obsbot4linux obsbot4linuxd obsbot4linux-v4l2map; do
+              bin=$(bsdtar -tf payload | grep -E "(usr/bin|usr/lib/obsbot4linux|-linux)/$name\$")
               bsdtar -xOf payload "$bin" > binary
               if readelf -d binary | grep -q 'NEEDED.*udev'; then
                 echo "::error::$pkg: $name links libudev"; exit 1

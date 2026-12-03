@@ -39,6 +39,8 @@ license-file = ["../../LICENSE", "0"]
 assets = [
     ["target/release/obsbot4linux", "usr/bin/", "755"],
     ["target/release/obsbot4linuxd", "usr/bin/", "755"],
+    ["target/release/obsbot4linux-v4l2map", "usr/lib/obsbot4linux/", "755"],
+    ["../../packaging/udev/70-obsbot4linux-v4l2.rules", "usr/lib/udev/rules.d/", "644"],
     ["../../packaging/systemd/obsbot4linux.service", "usr/lib/systemd/user/", "644"],
     ["../../packaging/systemd/obsbot4linux.socket", "usr/lib/systemd/user/", "644"],
     ["../../packaging/completions/obsbot4linux.bash", "usr/share/bash-completion/completions/obsbot4linux", "644"],
@@ -52,6 +54,8 @@ assets = [
 assets = [
     { source = "target/release/obsbot4linux", dest = "/usr/bin/obsbot4linux", mode = "755" },
     { source = "target/release/obsbot4linuxd", dest = "/usr/bin/obsbot4linuxd", mode = "755" },
+    { source = "target/release/obsbot4linux-v4l2map", dest = "/usr/lib/obsbot4linux/obsbot4linux-v4l2map", mode = "755" },
+    { source = "../../packaging/udev/70-obsbot4linux-v4l2.rules", dest = "/usr/lib/udev/rules.d/70-obsbot4linux-v4l2.rules", mode = "644" },
     { source = "../../packaging/systemd/obsbot4linux.service", dest = "/usr/lib/systemd/user/obsbot4linux.service", mode = "644" },
     { source = "../../packaging/systemd/obsbot4linux.socket", dest = "/usr/lib/systemd/user/obsbot4linux.socket", mode = "644" },
     { source = "../../packaging/completions/obsbot4linux.bash", dest = "/usr/share/bash-completion/completions/obsbot4linux", mode = "644" },

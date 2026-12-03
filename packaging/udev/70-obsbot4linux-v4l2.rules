@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Maps the OBSBOT camera controls (zoom presets, AI tracking mode, ...) into the V4L2 control
+# interface, so that OBS and v4l2-ctl can set them without the obsbot4linux daemon (issue #66).
+#
+# The helper runs as root, once per add event of the camera's first video node (the other nodes
+# of the same camera carry metadata and must not run it). A camera it does not know is left
+# alone, and so is every camera that is not an OBSBOT. uvcvideo forgets the mappings whenever
+# the camera re-enumerates (unplug, mic restart, factory reset, firmware update), which is why
+# this is an add rule and not a one-time setup. The helper takes /dev/video<N> as its only
+# argument.
+#
+# Without the rule nothing changes: the cameras work as before, minus these V4L2 controls.
+# To apply it to a camera that is already plugged in:
+#   sudo udevadm trigger --action=add --subsystem-match=video4linux
+ACTION=="add", SUBSYSTEM=="video4linux", ATTR{index}=="0", ATTRS{idVendor}=="3564", RUN+="/usr/lib/obsbot4linux/obsbot4linux-v4l2map $devnode"

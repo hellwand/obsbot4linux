@@ -105,6 +105,17 @@ jobs:
           rustup toolchain install "$msrv" --profile minimal --no-self-update
           cargo "+$msrv" test --workspace --locked
 
+  # `udevadm verify` exists since systemd 250 (ubuntu-22.04 has 249), hence the newer runner.
+  udev:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/check-udev-rule.sh
+
   # The CHANGELOG section of the Cargo.toml version, read as release.yml's verify job reads it.
   # Always runs (it is cheap, and a docs-only change can edit CHANGELOG.md), so a release commit
   # with a missing or empty section cannot reach main and fail only at the tag.
@@ -118,12 +129,12 @@ jobs:
           ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
           scripts/changelog-section.sh "v$ver" > /dev/null
 
-  # The one check the main ruleset requires. Code changes need fmt, clippy, test and msrv to
+  # The one check the main ruleset requires. Code changes need fmt, clippy, test, msrv and udev to
   # succeed; docs-only changes need them skipped; the changelog check must succeed either way.
   # Anything else fails.
   required:
     if: always()
-    needs: [changes, fmt, clippy, test, msrv, changelog]
+    needs: [changes, fmt, clippy, test, msrv, udev, changelog]
     runs-on: ubuntu-22.04
     env:
       CHANGES: ${{ needs.changes.result }}
@@ -131,15 +142,15 @@ jobs:
       CHANGELOG: ${{ needs.changelog.result }}
       JOBS: >-
         ${{ needs.fmt.result }} ${{ needs.clippy.result }} ${{ needs.test.result }}
-        ${{ needs.msrv.result }}
+        ${{ needs.msrv.result }} ${{ needs.udev.result }}
     steps:
       - run: |
-          echo "changes=$CHANGES code=$CODE fmt/clippy/test/msrv=$JOBS"
+          echo "changes=$CHANGES code=$CODE fmt/clippy/test/msrv/udev=$JOBS"
           echo "changelog=$CHANGELOG"
           test "$CHANGES" = success
           test "$CHANGELOG" = success
           case $CODE in
-            true) test "$JOBS" = "success success success success" ;;
-            false) test "$JOBS" = "skipped skipped skipped skipped" ;;
+            true) test "$JOBS" = "success success success success success" ;;
+            false) test "$JOBS" = "skipped skipped skipped skipped skipped" ;;
             *) exit 1 ;;
           esac
