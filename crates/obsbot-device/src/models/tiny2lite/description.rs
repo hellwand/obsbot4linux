@@ -373,9 +373,7 @@ pub fn description() -> Description {
         )
         .setting(
             "focus.position",
-            uvc("Focus position", 0.0, 100.0, 0.0)
-                .requires("focus.mode", json!("manual"))
-                .no_effect(),
+            uvc("Focus position", 0.0, 100.0, 0.0).requires("focus.mode", json!("manual")),
         )
         .setting(
             "audio.enabled",
@@ -853,6 +851,16 @@ mod tests {
                 assert_eq!(s.settle_ms, Some(SETTLE_MS), "{path}");
             }
         }
+    }
+
+    /// `focus.position` moves the lens: measured on the camera with a sharpness metric on the
+    /// video frames, position 0 gave about 400-540 and 100 about 10-16, through the UVC control
+    /// and the native frame alike (#99, 2026-12-03). `no_effect` would make `check-model.sh`
+    /// check the leaf by readback only and tell clients it does nothing, which is wrong.
+    #[test]
+    fn manual_focus_position_is_not_marked_as_without_effect() {
+        let d = description();
+        assert!(!d.settings["focus.position"].no_effect);
     }
 
     /// The camera holds the exposure time in 100 µs units (capture 01): a time between two

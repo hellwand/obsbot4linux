@@ -231,7 +231,7 @@
       "nullable": false,
       "readback": true,
       "asleep": "unknown",
-      "no_effect": true,
+      "no_effect": false,
       "min": 0,
       "max": 100,
       "step": 1,
