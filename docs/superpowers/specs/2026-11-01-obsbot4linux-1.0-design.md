@@ -573,7 +573,7 @@ Per group:
   control. `white_balance.temperature` `requires` `white_balance.auto=false` and has the live
   topic `auto`. `frame_rate` is read-only (fps).
 - `focus.mode`: `continuous|single|manual`. `focus.region`: `face|global`.
-  `focus.position` 0–100, `requires` `focus.mode=manual`, `no_effect` on this model (#99).
+  `focus.position` 0–100, `requires` `focus.mode=manual`; measured effect on this model (#99).
   The kernel refuses it (EACCES) while the camera's UVC continuous autofocus is on
   (measured 2026-11-25, CAM-15), and the camera's focus-mode frame does not switch that
   control. So `focus.mode=manual` sends the frame and then writes the UVC continuous
@@ -1561,7 +1561,7 @@ exception (9.2). 1.0 is released only when every row is verified on the real Tin
 | `focus auto off`                                                        | `set focus.mode=manual`                                              | CAM-14: writes the UVC continuous autofocus off, as 0.13 did; reads `manual`                                      |
 | `focus af continuous\|single\|manual`                                   | `set focus.mode=…`                                                   |                                                                                                                   |
 | `focus point X Y`                                                       | –                                                                    | PX-U-16                                                                                                           |
-| `focus set N`                                                           | `set focus.mode=manual focus.position=N`                             | `no_effect` (#99)                                                                                                 |
+| `focus set N`                                                           | `set focus.mode=manual focus.position=N`                             | measured effect (#99)                                                                                             |
 | `startup set --pan P --tilt T --zoom Z`                                 | `do power_on.set_pose pose=P,T,Z`                                    |                                                                                                                   |
 | `startup set --preset N`                                                | `do power_on.use_preset slot=N`                                      |                                                                                                                   |
 | `startup set --current`                                                 | `do power_on.use_current`                                            | live pose                                                                                                         |
@@ -1577,7 +1577,7 @@ exception (9.2). 1.0 is released only when every row is verified on the real Tin
 | `image backlight_compensation V`                                        | `set exposure.compensation=V`                                        | 1/3 EV per step, 9 = 0 EV                                                                                         |
 | `image auto_exposure 0\|1\|3`                                           | `set exposure.mode=auto\|manual\|auto`                               | V4L2 1 = manual; 0.13.2 writes 0 for automatic, and 3 maps to `auto` too                                          |
 | `image exposure_time V`                                                 | `set exposure.mode=manual exposure.time=<V×100>`                     | µs                                                                                                                |
-| `image focus V`                                                         | `set focus.mode=manual focus.position=V`                             | `no_effect` (#99)                                                                                                 |
+| `image focus V`                                                         | `set focus.mode=manual focus.position=V`                             | measured effect (#99)                                                                                             |
 | `image autofocus 0\|1`                                                  | `set focus.mode=manual\|continuous`                                  | as `focus auto` (CAM-14)                                                                                          |
 | `image gamma V`                                                         | –                                                                    | PX-2                                                                                                              |
 | `preset list`                                                           | `get presets`                                                        |                                                                                                                   |

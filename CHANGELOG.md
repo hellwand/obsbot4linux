@@ -35,6 +35,11 @@ All notable changes to OBSBot4Linux. The format follows
   taken" and nothing is sent. The `asleep` pre-read of 1.0.0 did not close this, because the
   `asleep` flag itself is late (#328).
 
+### Changed
+
+- `focus.position` is no longer marked as having no effect on the Tiny 2 Lite: measured, it
+  moves the lens (sharpest near 6 for a scene 1-2 m away, blurred from about 25) (Refs #99).
+
 ## [1.0.1] - 2026-11-26
 
 The visible fix (no stale target frame in Static) pairs with obsbot4linux-dux (widget) 1.0.1.

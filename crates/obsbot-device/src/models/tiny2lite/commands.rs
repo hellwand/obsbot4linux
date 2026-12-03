@@ -430,7 +430,10 @@ pub fn autofocus_mode_select(mode: AutofocusMode, seq: u16) -> [u8; FRAME_SIZE] 
 /// f32 y, u32 action 1, then the search bracket towards infinity and macro, both 100 (the
 /// camera's own default window). The camera switches to single autofocus. No caller since
 /// PX-U-16 (the picture blurred instead of focusing); kept with its byte-guard rows as the
-/// carried-over bytes of that frame.
+/// carried-over bytes of that frame. Measured 2026-12-03 (#99): with action word 1 the
+/// sharpness of the picture fell from about 440 to 10 at once and the mode read `single`,
+/// whatever the brackets; actions 0, 2 and 3 brought a blurred picture back into focus within
+/// about 0.6 s. Whether the point decides what is focused is not settled.
 pub fn focus_point(x: f32, y: f32, seq: u16) -> Result<[u8; FRAME_SIZE]> {
     if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
         return Err(invalid("focus point x and y are 0.0-1.0"));

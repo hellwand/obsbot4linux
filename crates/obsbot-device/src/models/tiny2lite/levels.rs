@@ -274,7 +274,7 @@ pub const LEVELS: &[Row] = &[
     row(
         "focus.position",
         Level::Captured,
-        "capture 12; measured 2026-10-31 (#97: read back; #99: no visible effect); default: capture 14, 16, 18 (UVC range answers); refused while the continuous autofocus is on: measured 2026-11-25 (CAM-15)",
+        "capture 12; measured 2026-10-31 (#97: read back; #99: visible effect measured 2026-12-03, sharpest near 6 at 1-2 m, blurred from ~25, native 0x3502 the same); default: capture 14, 16, 18 (UVC range answers); refused while the continuous autofocus is on: measured 2026-11-25 (CAM-15)",
     ),
     row(
         "audio.enabled",
