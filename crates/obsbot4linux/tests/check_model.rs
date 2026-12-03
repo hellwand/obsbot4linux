@@ -12,7 +12,7 @@ mod common;
 
 use obsbot_device::models::fake::{FakeBus, Op};
 use obsbot4linuxd::{Config, Timing};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -1309,4 +1309,167 @@ fn observe_does_not_take_a_pose_change_for_the_effect_of_a_save() {
         "{save:#?}\n{}",
         report(&out)
     );
+}
+
+/// One `do` of a run, as `fixtures/do-log-cli.sh` logged it: the action, its `name=value`
+/// parameters and the state the camera showed just before it.
+struct DoCall {
+    action: String,
+    params: std::collections::BTreeMap<String, String>,
+    state: Value,
+}
+
+fn do_calls(log: &Path) -> Vec<DoCall> {
+    std::fs::read_to_string(log)
+        .expect("the do log")
+        .lines()
+        .map(|line| {
+            let v: Value = serde_json::from_str(line).unwrap();
+            let args: Vec<&str> = v["args"].as_str().unwrap().split(' ').collect();
+            // `do --json --device fake-a <action> <name=value>...`
+            let mut rest = args[1..].iter().filter(|a| **a != "--json");
+            assert_eq!(rest.next(), Some(&"--device"));
+            rest.next();
+            let action = rest.next().unwrap().to_string();
+            let params = rest
+                .filter_map(|a| a.split_once('='))
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            DoCall {
+                action,
+                params,
+                state: v["state"].clone(),
+            }
+        })
+        .collect()
+}
+
+/// #373: a row whose action would find nothing to change on a camera at rest (a stop with
+/// nothing moving, a move to the pose the camera is at, a clear of what is not set, a reset
+/// of what is already the default, a rename to the name the item has) cannot show an effect,
+/// so neither `--observe` nor a person can answer it: it stayed "not run" in the release's
+/// tracking table. Each such row gets a set-up of its own first. Checked at the moment of each
+/// `do`, awake and asleep, on the state the camera showed then (fake-a starts at rest, every
+/// stored pose equal to the live pose).
+#[test]
+fn rows_that_cannot_show_an_effect_on_a_camera_at_rest_get_a_set_up() {
+    let d = Daemon::start("setup373");
+    let log = results_file("setup373-log");
+    let results = results_file("setup373");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let out = d
+        .command(
+            &results,
+            &fixtures.join("do-log-cli.sh"),
+            &["--device", "fake-a", "--assume-pass", "--asleep"],
+        )
+        .env("DO_LOG_REAL_CLI", env!("CARGO_BIN_EXE_obsbot4linux"))
+        .env("DO_LOG_DEVICE", "fake-a")
+        .env("DO_LOG_FILE", &log)
+        .output()
+        .expect("bash runs");
+    assert_eq!(out.status.code(), Some(0), "{}", report(&out));
+    let calls = do_calls(&log);
+    let pan = |p: &Value| p["pan"].as_f64().expect("a pose with pan");
+
+    // a move goes to a pose the camera is not at (the stored pose is a pose of the camera at
+    // the time of the save, so on a camera at rest it equals the live one)
+    for (action, target, rows) in [
+        ("view.go", "views", 2),
+        ("preset.recall", "presets", 2),
+        // refused asleep (`ignored`): its awake row only
+        ("power_on.go", "power_on", 1),
+        ("zone.go_return", "zone", 2),
+    ] {
+        let mut checked = 0;
+        for c in calls.iter().filter(|c| c.action == action) {
+            let st = &c.state;
+            let to = match target {
+                "views" => st["views"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|i| {
+                        i["id"].as_u64().map(|n| n.to_string()).as_ref() == c.params.get("id")
+                    })
+                    .map(|i| i["pose"].clone()),
+                "presets" => st["presets"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|i| {
+                        i["slot"].as_u64().map(|n| n.to_string()).as_ref() == c.params.get("slot")
+                    })
+                    .map(|i| i["pose"].clone()),
+                "power_on" => Some(st["power_on"]["start"]["pose"].clone()),
+                _ => Some(st["zone"]["return"].clone()),
+            };
+            let to = to.unwrap_or_else(|| panic!("{action}: no pose to go to in {st}"));
+            assert!(
+                (pan(&to) - st["gimbal"]["pan"].as_f64().unwrap()).abs() >= 1.0,
+                "{action} goes to {to} from the pose it has ({})",
+                st["gimbal"]
+            );
+            checked += 1;
+        }
+        assert!(checked >= rows, "{action}: {checked} rows, {rows} expected");
+    }
+
+    // a clear has a pose to clear; a reset has an area to reset
+    let clears: Vec<_> = calls
+        .iter()
+        .filter(|c| c.action == "hand.return_clear")
+        .collect();
+    assert!(clears.len() >= 2, "awake and asleep: {}", clears.len());
+    for c in clears {
+        assert!(!c.state["hand"]["return"].is_null(), "nothing to clear");
+    }
+    let resets: Vec<_> = calls
+        .iter()
+        .filter(|c| c.action == "hand.area_reset")
+        .collect();
+    assert!(resets.len() >= 2, "awake and asleep: {}", resets.len());
+    for c in resets {
+        assert_ne!(
+            c.state["hand"]["area"]["pan"],
+            json!({"min": -45, "max": 45}),
+            "the area is the default already"
+        );
+    }
+
+    // a rename changes the name, the second one (asleep) too
+    let renames: Vec<_> = calls.iter().filter(|c| c.action == "view.rename").collect();
+    assert!(renames.len() >= 2, "awake and asleep: {}", renames.len());
+    for c in renames {
+        let now = c.state["views"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"].as_u64().map(|n| n.to_string()).as_ref() == c.params.get("id"))
+            .map(|i| i["name"].as_str().unwrap().to_string());
+        assert_ne!(now.as_deref(), Some(c.params["name"].as_str()), "same name");
+    }
+
+    // a stop has something to stop: its move was started after the last wake (a sleep in
+    // between is the asleep row's own), not left over from the row before it
+    for (stop, start, least) in [
+        ("gimbal.stop", "gimbal.turn", 3),
+        ("zoom.stop", "zoom.move", 2),
+    ] {
+        let started = (0..calls.len())
+            .filter(|&i| calls[i].action == stop)
+            .filter(|&i| {
+                calls[..i]
+                    .iter()
+                    .rev()
+                    .map(|c| c.action.as_str())
+                    .find(|a| [start, stop, "wake"].contains(a))
+                    == Some(start)
+            })
+            .count();
+        assert!(
+            started >= least,
+            "{stop}: {started} stops after a start of their own, {least} rows"
+        );
+    }
 }
