@@ -16,6 +16,7 @@ use crate::contract::camera::Result;
 use crate::contract::{CameraError, ControlRange, OnAir, Transport};
 use crate::enumeration::sysfs;
 use crate::family::streaming;
+use crate::v4l2map::V4l2Menu;
 use nix::errno::Errno;
 use nix::fcntl::{Flock, FlockArg};
 use nix::ioctl_readwrite;
@@ -63,6 +64,36 @@ struct V4l2QueryCtrl {
     reserved: [u32; 2],
 }
 
+/// `struct uvc_menu_info` (uapi `linux/uvcvideo.h`): 36 bytes.
+#[repr(C)]
+struct UvcMenuInfo {
+    value: u32,
+    name: [u8; 32],
+}
+
+/// `struct uvc_xu_control_mapping` (uapi `linux/uvcvideo.h`): 96 bytes on 64-bit targets.
+/// `size` and `offset` are in bits.
+#[repr(C)]
+struct UvcXuControlMapping {
+    id: u32,
+    name: [u8; 32],
+    entity: [u8; 16],
+    selector: u8,
+    size: u8,
+    offset: u8,
+    v4l2_type: u32,
+    data_type: u32,
+    menu_info: *const UvcMenuInfo,
+    menu_count: u32,
+    reserved: [u32; 4],
+}
+
+const V4L2_CTRL_TYPE_MENU: u32 = 3;
+const UVC_CTRL_DATA_TYPE_ENUM: u32 = 4;
+/// `UVC_MAX_CONTROL_MENU_ENTRIES`: the kernel refuses a menu with more entries.
+const UVC_MENU_MAX: usize = 32;
+
+ioctl_readwrite!(uvcioc_ctrl_map, b'u', 0x20, UvcXuControlMapping);
 ioctl_readwrite!(uvcioc_ctrl_query, b'u', 0x21, UvcXuControlQuery);
 ioctl_readwrite!(vidioc_g_ctrl, b'V', 27, V4l2Control);
 ioctl_readwrite!(vidioc_s_ctrl, b'V', 28, V4l2Control);
@@ -98,6 +129,121 @@ pub fn ctrl_set_error(id: u32, e: Errno) -> CameraError {
 
 fn from_io(e: std::io::Error) -> CameraError {
     from_errno(Errno::from_raw(e.raw_os_error().unwrap_or(0)))
+}
+
+/// A mapping the kernel holds after [`map_menu`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MapOutcome {
+    /// Installed by this call.
+    Mapped,
+    /// The id was already mapped (`EEXIST`): by an earlier run or by another tool, which the
+    /// kernel does not tell apart.
+    Present,
+}
+
+/// Why [`map_menu`] installed nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MapError {
+    /// `ENOTTY`: this kernel no longer offers `UVCIOC_CTRL_MAP` (deprecated since v7.2), or the
+    /// node is not a uvcvideo node. Every further mapping fails the same way.
+    Unsupported,
+    /// `ENOENT`: the extension unit GUID and selector are not on the node's chain.
+    NoUnit,
+    /// `EACCES`/`EPERM`: the caller may not map on this node.
+    Denied,
+    /// The node or device is gone (`ENODEV`, `ENXIO`, `ESHUTDOWN`).
+    Gone,
+    /// The menu breaks a kernel limit; checked before the ioctl, nothing was sent.
+    Invalid(String),
+    /// Any other errno (`EINVAL`: a limit the kernel checks against the device, `ENOMEM`, ...).
+    Other(Errno),
+}
+
+/// The outcome of a `UVCIOC_CTRL_MAP` call from its errno.
+pub fn map_result(r: nix::Result<i32>) -> std::result::Result<MapOutcome, MapError> {
+    match r {
+        Ok(_) => Ok(MapOutcome::Mapped),
+        Err(Errno::EEXIST) => Ok(MapOutcome::Present),
+        Err(Errno::ENOTTY) => Err(MapError::Unsupported),
+        Err(Errno::ENOENT) => Err(MapError::NoUnit),
+        Err(Errno::EACCES | Errno::EPERM) => Err(MapError::Denied),
+        Err(Errno::ENODEV | Errno::ENXIO | Errno::ESHUTDOWN) => Err(MapError::Gone),
+        Err(e) => Err(MapError::Other(e)),
+    }
+}
+
+/// A name as the kernel takes it: at most 31 bytes and a terminating NUL in 32.
+fn c_name(name: &str) -> Option<[u8; 32]> {
+    let b = name.as_bytes();
+    if b.is_empty() || b.len() > 31 || b.contains(&0) {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    out[..b.len()].copy_from_slice(b);
+    Some(out)
+}
+
+/// The kernel structs for `menu` on extension unit `entity` (the GUID as raw descriptor bytes),
+/// selector `selector`: a MENU control whose entries carry the whole command word at bit 0.
+/// The returned mapping points into the returned entries; keep both alive for the ioctl.
+fn mapping(
+    entity: [u8; 16],
+    selector: u8,
+    menu: &V4l2Menu,
+) -> std::result::Result<(UvcXuControlMapping, Vec<UvcMenuInfo>), MapError> {
+    let invalid = |why: String| MapError::Invalid(format!("{}: {why}", menu.name));
+    let name = c_name(menu.name).ok_or_else(|| invalid("name must be 1..=31 bytes".into()))?;
+    if menu.entries.is_empty() || menu.entries.len() > UVC_MENU_MAX {
+        return Err(invalid(format!(
+            "menu must have 1..={UVC_MENU_MAX} entries"
+        )));
+    }
+    if menu.bits == 0 || menu.bits > 32 {
+        return Err(invalid(format!(
+            "{} bits, the kernel takes 1..=32",
+            menu.bits
+        )));
+    }
+    let entries = menu
+        .entries
+        .iter()
+        .map(|(n, word)| {
+            Ok(UvcMenuInfo {
+                value: *word,
+                name: c_name(n)
+                    .ok_or_else(|| invalid(format!("entry {n:?} must be 1..=31 bytes")))?,
+            })
+        })
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let map = UvcXuControlMapping {
+        id: menu.id,
+        name,
+        entity,
+        selector,
+        size: menu.bits,
+        offset: 0,
+        v4l2_type: V4L2_CTRL_TYPE_MENU,
+        data_type: UVC_CTRL_DATA_TYPE_ENUM,
+        menu_info: entries.as_ptr(),
+        menu_count: entries.len() as u32,
+        reserved: [0; 4],
+    };
+    Ok((map, entries))
+}
+
+/// Installs `menu` as a V4L2 menu control on the video node `file` with `UVCIOC_CTRL_MAP`
+/// (1.1, #66). `entity` is the extension unit's GUID as raw descriptor bytes. The kernel
+/// itself sends GET_INFO and GET_LEN on the selector once; nothing else reaches the camera.
+pub fn map_menu(
+    file: &File,
+    entity: [u8; 16],
+    selector: u8,
+    menu: &V4l2Menu,
+) -> std::result::Result<MapOutcome, MapError> {
+    let (mut map, entries) = mapping(entity, selector, menu)?;
+    let r = unsafe { uvcioc_ctrl_map(file.as_raw_fd(), &mut map) };
+    drop(entries);
+    map_result(r)
 }
 
 /// Takes an exclusive flock on `file`, retrying every 20 ms until `wait` has passed; `Locked`
@@ -363,6 +509,139 @@ mod tests {
         assert!(
             waiting.join().unwrap().is_ok(),
             "released, the next one gets it"
+        );
+        fs::remove_file(&path).unwrap();
+    }
+
+    /// The kernel copies `uvc_xu_control_mapping` by size and offset: a field one byte off
+    /// maps a wrong id, GUID or menu pointer, and a wrong size changes the ioctl number, which
+    /// the kernel answers with ENOTTY. Checked against uapi `linux/uvcvideo.h` on the 64-bit
+    /// release targets (amd64, arm64).
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn the_map_structs_match_the_kernel_layout() {
+        use std::mem::{offset_of, size_of};
+        assert_eq!(size_of::<UvcMenuInfo>(), 36);
+        assert_eq!(offset_of!(UvcMenuInfo, name), 4);
+        assert_eq!(size_of::<UvcXuControlMapping>(), 96);
+        assert_eq!(offset_of!(UvcXuControlMapping, id), 0);
+        assert_eq!(offset_of!(UvcXuControlMapping, name), 4);
+        assert_eq!(offset_of!(UvcXuControlMapping, entity), 36);
+        assert_eq!(offset_of!(UvcXuControlMapping, selector), 52);
+        assert_eq!(offset_of!(UvcXuControlMapping, size), 53);
+        assert_eq!(offset_of!(UvcXuControlMapping, offset), 54);
+        assert_eq!(offset_of!(UvcXuControlMapping, v4l2_type), 56);
+        assert_eq!(offset_of!(UvcXuControlMapping, data_type), 60);
+        assert_eq!(offset_of!(UvcXuControlMapping, menu_info), 64);
+        assert_eq!(offset_of!(UvcXuControlMapping, menu_count), 72);
+        assert_eq!(offset_of!(UvcXuControlMapping, reserved), 76);
+        // _IOWR('u', 0x20, 96 bytes), the number the measurement used (xumap.py)
+        assert_eq!(
+            nix::request_code_readwrite!(b'u', 0x20, size_of::<UvcXuControlMapping>()),
+            0xC060_7520
+        );
+    }
+
+    /// The helper runs at every plug: an id that is already mapped (an earlier run, a
+    /// re-trigger) must count as there, not as a failure; ENOTTY means the kernel dropped the
+    /// ioctl and ENOENT the unit, not an unplug (unlike `from_errno`, where ENOENT is `Gone`).
+    #[test]
+    fn map_errnos_say_what_happened_to_the_mapping() {
+        assert_eq!(map_result(Ok(0)), Ok(MapOutcome::Mapped));
+        assert_eq!(map_result(Err(Errno::EEXIST)), Ok(MapOutcome::Present));
+        assert_eq!(map_result(Err(Errno::ENOTTY)), Err(MapError::Unsupported));
+        assert_eq!(map_result(Err(Errno::ENOENT)), Err(MapError::NoUnit));
+        assert_eq!(map_result(Err(Errno::EACCES)), Err(MapError::Denied));
+        assert_eq!(map_result(Err(Errno::EPERM)), Err(MapError::Denied));
+        assert_eq!(map_result(Err(Errno::ENODEV)), Err(MapError::Gone));
+        assert_eq!(
+            map_result(Err(Errno::EINVAL)),
+            Err(MapError::Other(Errno::EINVAL))
+        );
+    }
+
+    /// Every menu of the shipped table must pass the kernel's limits and reach it as the spec
+    /// says (1.1, 4.1): a MENU of ENUM data at bit 0, the field as wide as the word, each entry
+    /// value the whole command word, names NUL-terminated.
+    #[test]
+    fn the_tiny_2_lite_menus_become_kernel_mappings() {
+        use crate::models::tiny2lite::{plan, v4l2};
+        let guid: [u8; 16] = hex::decode("91721e9a436883466d9239bc7906ee49")
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let menus = v4l2::menus();
+        assert_eq!(menus.len(), 6);
+        for m in &menus {
+            let (map, entries) = mapping(guid, plan::SHORT, m).expect(m.name);
+            assert_eq!(map.id, m.id);
+            assert_eq!(&map.name[..m.name.len()], m.name.as_bytes());
+            assert_eq!(map.name[m.name.len()], 0, "{} NUL-terminated", m.name);
+            assert_eq!(map.entity, guid);
+            assert_eq!(map.selector, 6);
+            assert_eq!((map.size, map.offset), (m.bits, 0));
+            assert_eq!(map.v4l2_type, V4L2_CTRL_TYPE_MENU);
+            assert_eq!(map.data_type, UVC_CTRL_DATA_TYPE_ENUM);
+            assert_eq!(map.menu_info, entries.as_ptr());
+            assert_eq!(map.menu_count as usize, m.entries.len());
+            assert_eq!(map.reserved, [0; 4]);
+            for (e, (name, word)) in entries.iter().zip(&m.entries) {
+                assert_eq!(e.value, *word);
+                assert_eq!(&e.name[..name.len()], name.as_bytes());
+                assert_eq!(e.name[name.len()], 0);
+            }
+        }
+    }
+
+    /// A menu the kernel would refuse (or truncate unterminated) is stopped before the ioctl.
+    #[test]
+    fn a_menu_beyond_the_kernel_limits_is_not_sent() {
+        let ok = V4l2Menu {
+            id: 0x0A35_6440,
+            name: "OBSBOT Test",
+            bits: 24,
+            leaf: "led.brightness",
+            entries: vec![("Off", 0x00_011a)],
+        };
+        assert!(mapping([0; 16], 6, &ok).is_ok());
+        let long = "x".repeat(32).leak();
+        let cases = [
+            V4l2Menu {
+                name: long,
+                ..ok.clone()
+            },
+            V4l2Menu {
+                entries: vec![],
+                ..ok.clone()
+            },
+            V4l2Menu {
+                entries: vec![("e", 0); 33],
+                ..ok.clone()
+            },
+            V4l2Menu {
+                entries: vec![(&*long, 0)],
+                ..ok.clone()
+            },
+            V4l2Menu {
+                bits: 33,
+                ..ok.clone()
+            },
+        ];
+        for m in &cases {
+            assert!(matches!(mapping([0; 16], 6, m), Err(MapError::Invalid(_))));
+        }
+    }
+
+    #[test]
+    fn mapping_on_a_node_without_the_ioctl_is_unsupported() {
+        // a plain file answers ENOTTY, as a kernel without UVCIOC_CTRL_MAP would
+        let path = temp("map");
+        File::create(&path).unwrap();
+        let menu = &crate::models::tiny2lite::v4l2::menus()[0];
+        let file = File::open(&path).unwrap();
+        assert_eq!(
+            map_menu(&file, [0; 16], 6, menu),
+            Err(MapError::Unsupported)
         );
         fs::remove_file(&path).unwrap();
     }
