@@ -126,6 +126,8 @@ daemon running:
 | `OBSBOT Mirror`            | Off, On                                                                 |
 | `OBSBOT LED Brightness`    | Off, Low, Medium, High                                                  |
 
+Find the camera's node with `v4l2-ctl --list-devices`; `/dev/video0` below is an example.
+
 ```sh
 v4l2-ctl -d /dev/video0 -L                                  # lists them with their value names
 v4l2-ctl -d /dev/video0 --set-ctrl=obsbot_led_brightness=2  # the name v4l2-ctl derives
@@ -146,8 +148,8 @@ Limits you should know about:
   last value written through V4L2, and before the first write it shows a raw status number that
   is none of the menu entries. A change made by the daemon, the command line, the widget or the
   camera itself (gesture, power-on mode) does not show in V4L2 apps. The command line and the
-  daemon's state are the source of truth. OBS does not read these controls; it shows its own
-  saved value and writes only when you change one.
+  daemon's state are the source of truth. Whether OBS writes its saved values back to these
+  controls when a scene loads is not verified yet.
 - **Field of View is lost while the camera is asleep.** The camera ignores that command asleep,
   and V4L2 cannot tell, so the app then shows a value the camera did not take. Wake the camera
   first. The daemon refuses the same write asleep; the V4L2 path cannot.
@@ -155,9 +157,10 @@ Limits you should know about:
   `led.blink`) stays with the daemon and the command line; zoom, pan, tilt, exposure and white
   balance are standard V4L2 controls anyway.
 - **The kernel will drop the interface eventually.** The ioctl that maps the controls
-  (`UVCIOC_CTRL_MAP`) is deprecated: the kernel logs `UVCIOC_CTRL_MAP ioctl will be eventually
-removed` once per boot. When it is gone, the helper does nothing and the cameras work as before,
-  minus these controls; the daemon and command line are not affected.
+  (`UVCIOC_CTRL_MAP`) is deprecated: the kernel logs
+  `uvcvideo: [Deprecated]: UVCIOC_CTRL_MAP ioctl will be eventually removed.` once each time the
+  `uvcvideo` module is loaded. When it is gone, the helper does nothing and the cameras work as
+  before, minus these controls; the daemon and command line are not affected.
 
 ## Licence
 
