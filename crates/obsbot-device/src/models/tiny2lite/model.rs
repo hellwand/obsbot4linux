@@ -37,6 +37,9 @@ pub const FIRMWARE_QUERY: u16 = 0x0408;
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Memory {
     pub mode: Option<Value>,
+    /// The exposure mode of the last `uvc` read (`exposure.time` and `exposure.gain` are read
+    /// only while it is manual, #366).
+    pub exposure_mode: Option<Value>,
     pub sleep_word: Option<i16>,
     pub woke: Option<Instant>,
 }

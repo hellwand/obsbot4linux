@@ -309,16 +309,13 @@ pub fn description() -> Description {
                 .unit(Unit::Microseconds)
                 .precision(1.0))
             .requires("exposure.mode", json!("manual"))
-            .live("auto")
             .default_value(json!(33_000)),
         )
         .setting(
             "exposure.gain",
             // the camera does not keep a gain written while the exposure is automatic, and its
             // automatic exposure read up to 71, above the range (measured 2026-11-26, #357)
-            uvc("Gain", 1.0, 64.0, 1.0)
-                .requires("exposure.mode", json!("manual"))
-                .live("auto"),
+            uvc("Gain", 1.0, 64.0, 1.0).requires("exposure.mode", json!("manual")),
         )
         .setting(
             "exposure.compensation",

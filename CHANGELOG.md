@@ -5,6 +5,11 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Tiny 2 Lite: `exposure.gain` and `exposure.time` are listed in `unread` while the exposure is
+  automatic: the camera's value is not readable then (Fixes #366).
+
 ## [1.0.1] - 2026-11-26
 
 The visible fix (no stale target frame in Static) pairs with obsbot4linux-dux (widget) 1.0.1.

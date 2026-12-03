@@ -33,13 +33,15 @@ pub enum Sent {
 }
 
 /// One step of the transport, for the tests of the node lock (5.8): a hold or a release of
-/// the lock, or an extension-unit write or read on a selector.
+/// the lock, an extension-unit write or read on a selector, or a UVC control read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     Hold,
     Release,
     Set(u8),
     Get(u8),
+    /// A UVC control read (V4L2 control id).
+    CtrlGet(u32),
 }
 
 /// The log of a replay transport, kept by a test after the transport moved into a model.
@@ -360,6 +362,7 @@ impl Transport for Replay {
 
     fn ctrl_get(&mut self, id: u32) -> Result<i32> {
         self.here()?;
+        self.log.step(Step::CtrlGet(id));
         self.ctrls
             .get(&id)
             .copied()

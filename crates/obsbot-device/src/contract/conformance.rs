@@ -12,7 +12,7 @@
 //! the model marks as a stop.
 //! The camera must be awake. Writes that restart the camera (`warning: restart`) are skipped.
 
-use crate::contract::camera::{Camera, Ctx, Motion, Target, Tier};
+use crate::contract::camera::{Camera, CameraError, Ctx, Motion, Target, Tier};
 use obsbot_proto::validate::{Fit, check_description, check_value};
 use obsbot_proto::values::{number, same};
 use obsbot_proto::{Bound, Setting, SettingType, Warning};
@@ -163,6 +163,10 @@ pub fn check(camera: &mut dyn Camera) -> Vec<String> {
                 continue;
             }
             match camera.read(group, &Ctx::none()) {
+                // a group the leaf is not in may decline its read (`NoAnswer`: its own condition
+                // does not hold, so its leaves go to `unread`, trait `Camera::read`), as the
+                // gain and time do after `exposure.mode` went automatic
+                Err(CameraError::NoAnswer(_)) if group_of.get(*path) != Some(group) => {}
                 Err(e) => problems.push(format!("{path}: re-read of {group} failed: {e}")),
                 Ok(values) => {
                     if let Some(read) = values.get(*path)

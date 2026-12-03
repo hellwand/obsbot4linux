@@ -324,3 +324,49 @@ fn in_static_the_target_leaves_go_to_unread_instead_of_keeping_the_last_box() {
         "{state}"
     );
 }
+
+/// #366: while the exposure is automatic the camera's gain and exposure time are not readable
+/// (uvcvideo answers them from its cache, and even a fresh read did not follow the automatic
+/// exposure, measured 2026-12-03), so both leaves are in `unread` and null instead of showing
+/// the cached 1 and 33000. Switching to manual reads them: the touched re-read of the mode
+/// write takes `uvc` first and then the values.
+#[test]
+fn under_automatic_exposure_gain_and_time_are_unread_and_manual_reads_them() {
+    // the recorded camera's exposure mode is automatic (V4L2 3)
+    let h = Hookup::start_on("auto-exposure", support::recorded());
+    let get = || {
+        let (code, out, err) = h.cli(&["get", "--json", "exposure"]);
+        assert_eq!(code, 0, "{err}");
+        parse(&out)["state"].clone()
+    };
+    let unread = |state: &Value, leaf: &str| {
+        state["unread"]
+            .as_array()
+            .is_some_and(|u| u.contains(&json!(leaf)))
+    };
+    let until = Instant::now() + Duration::from_secs(10);
+    let state = loop {
+        let state = get();
+        if state["exposure"]["mode"] == json!("auto") {
+            break state;
+        }
+        assert!(Instant::now() < until, "the exposure mode was not read");
+        thread::sleep(Duration::from_millis(50));
+    };
+    assert!(
+        unread(&state, "exposure.gain") && unread(&state, "exposure.time"),
+        "automatic: not the cached values as current: {state}"
+    );
+    assert_eq!(state["exposure"]["gain"], json!(null), "{state}");
+    assert_eq!(state["exposure"]["time"], json!(null), "{state}");
+
+    let (code, _, err) = h.cli(&["set", "exposure.mode=manual"]);
+    assert_eq!(code, 0, "{err}");
+    let state = get();
+    assert!(
+        !unread(&state, "exposure.gain") && !unread(&state, "exposure.time"),
+        "manual: both are read: {state}"
+    );
+    assert_eq!(state["exposure"]["time"], json!(33000), "{state}");
+    assert_eq!(state["exposure"]["gain"], json!(1), "{state}");
+}

@@ -27,7 +27,8 @@ fn ask(link: &mut Link, receiver: u8, command: u16, ctx: &Ctx) -> Result<Vec<u8>
     link.query(FRAMED, receiver, command, ctx)
 }
 
-/// Reads `group`. `memory` takes the tracking mode and the auto-sleep word of a status read.
+/// Reads `group`. `memory` takes the tracking mode and the auto-sleep word of a status read and
+/// the exposure mode of a `uvc` read.
 pub fn read(link: &mut Link, memory: &mut Memory, group: &str, ctx: &Ctx) -> Result<Values> {
     match group {
         "status" => {
@@ -74,8 +75,36 @@ pub fn read(link: &mut Link, memory: &mut Memory, group: &str, ctx: &Ctx) -> Res
         "uvc" => {
             let mut values = Values::new();
             for (leaf, id) in decode::UVC {
+                if decode::UVC_EXPOSURE_VALUES.contains(&leaf) {
+                    continue;
+                }
                 let v = link.ctrl_get(id, ctx)?;
                 values.insert(leaf.to_string(), decode::uvc(leaf, v));
+            }
+            memory.exposure_mode = values.get("exposure.mode").cloned();
+            Ok(values)
+        }
+        "uvc_exposure" => {
+            // gain and time are asked only while the exposure mode is known and manual; else
+            // nothing is sent and the group is not read, so its leaves go to `unread` (as the
+            // target does): uvcvideo answers them from its cache while the exposure is
+            // automatic (GET_INFO without auto-update), and even a fresh read did not follow
+            // the automatic exposure (measured 2026-12-03, #366)
+            let manual = matches!(&memory.exposure_mode, Some(m) if m == &json!("manual"));
+            if !manual {
+                ctx.check()?;
+                return Err(CameraError::NoAnswer(
+                    "gain and exposure time, which are read only while the exposure mode is \
+                     known and manual (#366)"
+                        .into(),
+                ));
+            }
+            let mut values = Values::new();
+            for (leaf, id) in decode::UVC {
+                if decode::UVC_EXPOSURE_VALUES.contains(&leaf) {
+                    let v = link.ctrl_get(id, ctx)?;
+                    values.insert(leaf.to_string(), decode::uvc(leaf, v));
+                }
             }
             Ok(values)
         }
