@@ -5,6 +5,8 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-03
+
 ### Known issues
 
 - Tiny 2 Lite: this replaces the 1.0.0 entry on #329 (a `zoom.factor` or `zoom.field_of_view`
