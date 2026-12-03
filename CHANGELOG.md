@@ -5,10 +5,10 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
-## [1.1.0-rc.1] - 2026-12-03
+## [1.1.0] - 2026-12-03
 
-This is a release candidate: it pairs with obsbot4linux-dux (widget) and adds the V4L2 controls
-for OBS (#66).
+Adds the V4L2 controls for OBS and other V4L2 apps (#66) and carries the 1.0.x fixes. Pairs with
+obsbot4linux-dux (widget) 1.1.0, which shows the unread values as "–" and manual focus again.
 
 ### Added
 
