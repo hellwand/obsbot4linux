@@ -1008,7 +1008,17 @@ fn live_cam_15_a_manual_value_while_its_automatic_control_is_on() {
         ("focus.mode", json!("continuous"), "focus.position"),
     ] {
         let auto_before = read_leaf(cam, auto).unwrap();
-        let before = read_leaf(cam, leaf).unwrap();
+        let before = match read_leaf(cam, leaf) {
+            Ok(v) => v,
+            // the temperature is not read while the automatic white balance is on (#386): read
+            // it with the automatic control off, which the end of the loop puts back
+            Err(CameraError::NoAnswer(_)) => {
+                cam.apply(auto, &json!(false), &Ctx::none()).unwrap();
+                read_leaf(cam, auto).unwrap();
+                read_leaf(cam, leaf).unwrap()
+            }
+            Err(e) => panic!("{leaf}: {e}"),
+        };
         cam.apply(auto, &on, &Ctx::none()).unwrap();
         let value = other_value(&desc.settings[leaf], &before).unwrap();
         let sent = cam.apply(leaf, &value, &Ctx::none());

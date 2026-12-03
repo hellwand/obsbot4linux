@@ -114,10 +114,11 @@ fn group(name: &str, tier: Tier, asleep: bool, leaves: &[&str]) -> Group {
 pub fn groups() -> Vec<Group> {
     let framing: Vec<&str> = FRAMING_QUERIES.iter().map(|(leaf, _)| *leaf).collect();
     let exposure_values = &crate::models::tiny2lite::decode::UVC_EXPOSURE_VALUES;
+    let wb_values = &crate::models::tiny2lite::decode::UVC_WB_VALUES;
     let uvc: Vec<&str> = crate::models::tiny2lite::decode::UVC
         .iter()
         .map(|(leaf, _)| *leaf)
-        .filter(|leaf| !exposure_values.contains(leaf))
+        .filter(|leaf| !exposure_values.contains(leaf) && !wb_values.contains(leaf))
         .collect();
     vec![
         group("status", Tier::Second, true, &STATUS_LEAVES),
@@ -158,6 +159,8 @@ pub fn groups() -> Vec<Group> {
         group("uvc", Tier::FiveSeconds, false, &uvc),
         // after `uvc`, which reads the exposure mode this group depends on (#366)
         group("uvc_exposure", Tier::FiveSeconds, false, exposure_values),
+        // likewise after `uvc`, which reads the automatic white balance (#386)
+        group("uvc_white_balance", Tier::FiveSeconds, false, wb_values),
         group(
             "focus",
             Tier::FiveSeconds,
@@ -228,6 +231,9 @@ pub fn touched(plan: &[Group], target: Target<'_>) -> Vec<String> {
                 // the mode decides whether gain and time are read; they follow the `uvc` read
                 "exposure.mode" => &["uvc_exposure"],
                 "exposure.time" | "exposure.gain" => &["uvc"],
+                // the automatic white balance decides whether the temperature is read
+                "image.white_balance.auto" => &["uvc_white_balance"],
+                "image.white_balance.temperature" => &["uvc"],
                 l if l.starts_with("gestures.") => &["zoom"],
                 _ => &[],
             };
@@ -373,6 +379,15 @@ mod tests {
         assert_eq!(t(Target::Leaf("exposure.mode")), ["uvc", "uvc_exposure"]);
         assert_eq!(t(Target::Leaf("exposure.time")), ["uvc", "uvc_exposure"]);
         assert_eq!(t(Target::Leaf("exposure.gain")), ["uvc", "uvc_exposure"]);
+        // #386: the same for the white balance temperature
+        assert_eq!(
+            t(Target::Leaf("image.white_balance.auto")),
+            ["uvc", "uvc_white_balance"]
+        );
+        assert_eq!(
+            t(Target::Leaf("image.white_balance.temperature")),
+            ["uvc", "uvc_white_balance"]
+        );
         assert_eq!(t(Target::Leaf("focus.position")), ["focus"]);
         assert_eq!(
             t(Target::Leaf("led.blink")),

@@ -309,12 +309,14 @@ fn the_send_table_names_exactly_what_the_model_sends() {
     tracking[0x18] = 2;
     let mut target = vec![1, 1, 1, 1, 0, 0];
     target.extend([0u8; 16]);
-    // and the exposure manual, so that gain and time are read
+    // and the exposure manual and the automatic white balance off, so that gain, time and
+    // temperature are read
     let (mut cam, log) = model(
         recorded()
             .buffer(6, tracking)
             .answer(0x04, 0x01c4, &target)
-            .ctrl(0x009a_0901, 1),
+            .ctrl(0x009a_0901, 1)
+            .ctrl(0x0098_090c, 0),
     );
     cam.identity(
         Need {
@@ -366,7 +368,8 @@ fn the_send_table_names_exactly_what_the_model_sends() {
 fn the_model_passes_the_trait_conformance_check() {
     // the tracking on: on a static camera the target group has no read to return before its
     // first one (decision 8), which the check counts as a failed read
-    // and the exposure manual, for the same reason (gain and time, #366)
-    let (mut cam, _) = model(tracking().ctrl(0x009a_0901, 1));
+    // and the exposure manual and the automatic white balance off, for the same reason (gain
+    // and time, #366; temperature, #386)
+    let (mut cam, _) = model(tracking().ctrl(0x009a_0901, 1).ctrl(0x0098_090c, 0));
     assert_eq!(conformance::check(&mut cam), Vec::<String>::new());
 }

@@ -484,7 +484,8 @@ mod tests {
             "no keep"
         );
         assert!(!w.params.contains_key("gimbal.stop"));
-        assert_eq!(w.topics, ["auto", "pose", "target"]);
+        // #386: no Tiny 2 Lite leaf has the topic `auto` any more; fake-b still has it
+        assert_eq!(w.topics, ["pose", "target"]);
     }
 
     #[test]

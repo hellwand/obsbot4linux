@@ -458,6 +458,7 @@ restore_row() {
 # may set, and a gain written while the exposure is automatic is not kept. Since #366 the gain
 # and time are not read while the exposure is automatic: they are `unread`, null if never read,
 # else they keep their last manual value (spec 4.2). Their unmet `requires` makes this skip them.
+# The same holds for the white balance temperature while the automatic white balance is on (#386).
 not_written_back() {
 	# shellcheck disable=SC2016 # jq variables, not shell ones
 	local unmet='def unmet($st): any((.requires // [])[]; . as $q | $st | getpath($q.path | split(".")) != $q.equals);'

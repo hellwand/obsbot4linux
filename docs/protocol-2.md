@@ -223,7 +223,7 @@ line here.
 | `exposure.anti_flicker`                                                                  | enum         | –                          | mains frequency the exposure avoids                                                                                                                                                                                |
 | `image.brightness`, `image.contrast`, `image.saturation`, `image.hue`, `image.sharpness` | number       | raw                        | UVC picture controls                                                                                                                                                                                               |
 | `image.white_balance.auto`                                                               | bool         | –                          | automatic white balance                                                                                                                                                                                            |
-| `image.white_balance.temperature`                                                        | number       | K                          | white balance (topic `auto`)                                                                                                                                                                                       |
+| `image.white_balance.temperature`                                                        | number       | K                          | white balance; not read while image.white_balance.auto is true (unread, #386)                                                                                                                                                                                       |
 | `image.mirror`                                                                           | bool         | –                          | mirrored picture                                                                                                                                                                                                   |
 | `image.frame_rate`                                                                       | number       | fps                        | frame rate (read-only)                                                                                                                                                                                             |
 | `focus.mode`                                                                             | enum         | –                          | focus mode                                                                                                                                                                                                         |
@@ -259,7 +259,6 @@ Actions: `gimbal.move`, `gimbal.stop`, `gimbal.turn`, `zoom.move`, `zoom.stop`, 
 | -------- | ------------------------------------------------------------------- |
 | `pose`   | `gimbal.pan`, `gimbal.tilt`                                         |
 | `target` | `tracking.target.box`                                               |
-| `auto`   | `exposure.time`, `exposure.gain`, `image.white_balance.temperature` |
 
 ## 11. Worked transcripts
 

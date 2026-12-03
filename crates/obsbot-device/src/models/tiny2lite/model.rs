@@ -40,6 +40,9 @@ pub struct Memory {
     /// The exposure mode of the last `uvc` read (`exposure.time` and `exposure.gain` are read
     /// only while it is manual, #366).
     pub exposure_mode: Option<Value>,
+    /// The `image.white_balance.auto` value of the last `uvc` read (the temperature is read
+    /// only while it is false, #386).
+    pub white_balance_auto: Option<Value>,
     pub sleep_word: Option<i16>,
     pub woke: Option<Instant>,
 }

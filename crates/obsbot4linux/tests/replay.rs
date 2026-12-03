@@ -370,3 +370,49 @@ fn under_automatic_exposure_gain_and_time_are_unread_and_manual_reads_them() {
     assert_eq!(state["exposure"]["time"], json!(33000), "{state}");
     assert_eq!(state["exposure"]["gain"], json!(1), "{state}");
 }
+
+/// #386: while the automatic white balance is on the camera's temperature is not readable
+/// (uvcvideo answers it from its cache, and even a fresh read gave the last manual temperature,
+/// measured 2026-12-03), so the leaf is in `unread` and null instead of showing the cached
+/// value. Switching the automatic white balance off reads it: the touched re-read of the write
+/// takes `uvc` first and then the temperature.
+#[test]
+fn under_automatic_white_balance_the_temperature_is_unread_and_manual_reads_it() {
+    // the recorded camera's automatic white balance is on, its cached temperature 5000
+    let h = Hookup::start_on("auto-white-balance", support::recorded());
+    let get = || {
+        let (code, out, err) = h.cli(&["get", "--json", "image"]);
+        assert_eq!(code, 0, "{err}");
+        parse(&out)["state"].clone()
+    };
+    let unread = |state: &Value| {
+        state["unread"]
+            .as_array()
+            .is_some_and(|u| u.contains(&json!("image.white_balance.temperature")))
+    };
+    let until = Instant::now() + Duration::from_secs(10);
+    let state = loop {
+        let state = get();
+        if state["image"]["white_balance"]["auto"] == json!(true) {
+            break state;
+        }
+        assert!(Instant::now() < until, "the white balance was not read");
+        thread::sleep(Duration::from_millis(50));
+    };
+    assert!(unread(&state), "automatic: not the cached value: {state}");
+    assert_eq!(
+        state["image"]["white_balance"]["temperature"],
+        json!(null),
+        "{state}"
+    );
+
+    let (code, _, err) = h.cli(&["set", "image.white_balance.auto=off"]);
+    assert_eq!(code, 0, "{err}");
+    let state = get();
+    assert!(!unread(&state), "manual: it is read: {state}");
+    assert_eq!(
+        state["image"]["white_balance"]["temperature"],
+        json!(5000),
+        "{state}"
+    );
+}

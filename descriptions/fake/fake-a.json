@@ -687,7 +687,6 @@
         }
       ],
       "default": 5000,
-      "live": "auto",
       "settle_ms": 3000
     },
     "led.blink": {

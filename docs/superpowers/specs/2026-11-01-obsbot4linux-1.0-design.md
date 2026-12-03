@@ -452,7 +452,7 @@ Rules:
 - **`unread`** is part of every state: the leaf paths that were never read since the device
   last became available (`null`; a group not read while asleep included), and those whose
   last read failed or was cut short, or that the model did not ask because its own condition
-  for the read does not hold (the target in `static`, 8.8; gain and time while the exposure is automatic, 4.3), and the leaves of a group that is
+  for the read does not hold (the target in `static`, 8.8; gain and time while the exposure is automatic, 4.3; the white balance temperature while the automatic white balance is on, 4.3), and the leaves of a group that is
   neither read asleep nor kept by the camera while asleep, from the read that shows the
   camera asleep (the live pose and the target of the Tiny 2 Lite, 8.8) (they keep their last
   value). Their group is read again
@@ -581,8 +581,12 @@ Per group:
   2026-11-25, U-25), so a 3 shows as `raw:3`.
 - `image`: brightness, contrast, saturation, hue and sharpness are UVC controls with the
   ranges and defaults the camera reports (constants of the model). The camera has no gamma
-  control. `white_balance.temperature` `requires` `white_balance.auto=false` and has the live
-  topic `auto`. `frame_rate` is read-only (fps).
+  control. `white_balance.temperature` `requires` `white_balance.auto=false`. While
+  `white_balance.auto` is true it is not read and is in `unread` (4.2), because uvcvideo
+  caches it (GET_INFO without auto-update) and even a fresh read gave the last manual
+  temperature while the automatic white balance ran (measured 2026-12-03, #386); it is read
+  again once the automatic white balance is off. It has no live topic. The red and blue
+  balance are cached the same way but are not leaves. `frame_rate` is read-only (fps).
 - `focus.mode`: `continuous|single|manual`. `focus.region`: `face|global`.
   `focus.position` 0–100, `requires` `focus.mode=manual`; measured effect on this model (#99).
   The kernel refuses it (EACCES) while the camera's UVC continuous autofocus is on
@@ -621,9 +625,9 @@ Per group:
 - The block's other bytes (the initial picture settings) are not in the description
   (PX-U-19). Changing the pose or the mode rewrites the block and keeps them.
 
-Live topics of the Tiny 2 Lite: `pose` (`gimbal.pan`, `gimbal.tilt`), `target`
-(`tracking.target.box`), `auto` (`image.white_balance.temperature`; `exposure.time` and `exposure.gain` are not
-live, 4.3).
+Live topics of the Tiny 2 Lite: `pose` (`gimbal.pan`, `gimbal.tilt`) and `target`
+(`tracking.target.box`); `exposure.time`, `exposure.gain` and `image.white_balance.temperature`
+are not live, 4.3.
 
 Removed from the 0.13.2 output (no settable function is lost; section 9):
 
@@ -1496,7 +1500,9 @@ M4 is the first model that completes these steps.
   the on-air probe, and the target while the tracking mode is not `static` (in `static` the
   target leaves are in `unread`: not asked, so not current). The group `uvc_exposure` (`exposure.time`,
   `exposure.gain`, 5 s, read after `uvc`) is asked only while the exposure mode of the last `uvc`
-  read is `manual`; else its leaves are in `unread` (#366). 1 s while a
+  read is `manual`; else its leaves are in `unread` (#366). Likewise `uvc_white_balance`
+  (`image.white_balance.temperature`, 5 s, after `uvc`) is asked only while the automatic white
+  balance of the last `uvc` read is false (#386). 1 s while a
   connection subscribes `pose`, else
   5 s: the live pose. 5 s: the settings readbacks (tracking, framing, gestures, zoom,
   exposure, image, focus, audio, LED, sleep). 60 s: zone, hand, power-on, views.
@@ -2492,3 +2498,4 @@ on its own.
 | 126 | 2026-12-03 | Gain and time under automatic exposure | `exposure.time` and `exposure.gain` are read every 5 s and have the live topic `auto`; under automatic exposure the state shows uvcvideo's value (4.3) | `exposure.time` and `exposure.gain` are read only while `exposure.mode` is `manual`; else they are `unread` and have no live topic (4.2, 4.3, 8.8) | the kernel reads the device for these controls only on the first read after a uvcvideo bind (GET_INFO without auto-update, UVCIOC_CTRL_QUERY reaches only extension units), and the one fresh read per bind gave gain 64 and 33000 µs at three light levels, so the daemon cannot read them live; whether the sensor really stayed there is not settled | measured 2026-12-03 (obsbot-notes/2026-12-03-1-0-x/auto-exposure-366.md), #366 |
 | 127 | 2026-12-03 | Groups not kept asleep | a group not read while asleep keeps its last values with no mark (4.2, 5.7) | a group that is not read asleep and that the camera does not keep (`kept_asleep: false`: the Tiny 2 Lite's live pose and target) is `unread` from the read that shows the camera asleep until the first read after the wake, last values kept; `on_air` is read while asleep (4.2, 5.7, 8.2, 8.8) | the state presented the last awake tilt (10.2) while the camera reported -85, with `unread` holding only the target (#377) | measured 2026-12-03 (Tiny 2 Lite, firmware 6.2.8.1): of 69 leaves only the pose changed asleep, every settings group kept its values across two sleeps, `on_air` answered every asleep read; the target was not measurable (Static), not answered asleep in CS-1, #377 |
 | 128 | 2026-12-03 | V4L2 controls                                    | the daemon is the only path to the camera besides the standard UVC controls (2)                                                                                                                                                                           | six short commands are also offered as V4L2 menu controls, installed by a udev-run helper; the daemon reports their effect as camera state (2, 5.13)                                                                                                                                                                                                                                                                                                                                                                                        | #66 asks for the short commands in OBS and other V4L2 applications without the daemon; the mappings leave the daemon's frames unchanged                                                                                                                                                                                                                 | measured 2026-12-03 (Tiny 2 Lite, asleep, LED only): the mapping, the write, the cache and the unchanged state; the awake measurement of all six is a release condition                                                                                                                                                             |
+| 129 | 2026-12-03 | White balance temperature under automatic white balance | `image.white_balance.temperature` is read every 5 s and has the live topic `auto`; under automatic white balance the state shows uvcvideo's value (4.3) | the temperature is read only while `image.white_balance.auto` is false; else it is `unread` and has no live topic (4.2, 4.3, 8.8); the Tiny 2 Lite has only the topics `pose` and `target` | uvcvideo caches the control (GET_INFO without auto-update) and the daemon cannot read fresh: after a manual 2500 K and automatic white balance on again it read 2500, also fresh after a rebind, and did not follow scene changes | measured 2026-12-03 (obsbot-notes/2026-12-03-1-2-backlog/i386/findings.md), #386 |

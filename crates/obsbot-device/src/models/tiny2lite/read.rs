@@ -75,13 +75,39 @@ pub fn read(link: &mut Link, memory: &mut Memory, group: &str, ctx: &Ctx) -> Res
         "uvc" => {
             let mut values = Values::new();
             for (leaf, id) in decode::UVC {
-                if decode::UVC_EXPOSURE_VALUES.contains(&leaf) {
+                if decode::UVC_EXPOSURE_VALUES.contains(&leaf)
+                    || decode::UVC_WB_VALUES.contains(&leaf)
+                {
                     continue;
                 }
                 let v = link.ctrl_get(id, ctx)?;
                 values.insert(leaf.to_string(), decode::uvc(leaf, v));
             }
             memory.exposure_mode = values.get("exposure.mode").cloned();
+            memory.white_balance_auto = values.get("image.white_balance.auto").cloned();
+            Ok(values)
+        }
+        "uvc_white_balance" => {
+            // the temperature is asked only while the automatic white balance is known and off;
+            // else nothing is sent and the group is not read, so the leaf goes to `unread`:
+            // uvcvideo caches it (GET_INFO 03, no auto-update), and even a fresh GET_CUR gave the
+            // last manual temperature while the automatic white balance ran (measured
+            // 2026-12-03, #386)
+            if memory.white_balance_auto != Some(json!(false)) {
+                ctx.check()?;
+                return Err(CameraError::NoAnswer(
+                    "the white balance temperature, which is read only while the automatic \
+                     white balance is known and off (#386)"
+                        .into(),
+                ));
+            }
+            let mut values = Values::new();
+            for (leaf, id) in decode::UVC {
+                if decode::UVC_WB_VALUES.contains(&leaf) {
+                    let v = link.ctrl_get(id, ctx)?;
+                    values.insert(leaf.to_string(), decode::uvc(leaf, v));
+                }
+            }
             Ok(values)
         }
         "uvc_exposure" => {

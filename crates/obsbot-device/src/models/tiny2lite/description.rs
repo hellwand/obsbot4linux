@@ -347,7 +347,9 @@ pub fn description() -> Description {
                     .precision(1.0),
             )
             .requires("image.white_balance.auto", json!(false))
-            .live("auto")
+            // no live topic `auto`: the camera's temperature is not readable under the automatic
+            // white balance (it reports the last manual one), so the leaf is `unread` then
+            // (measured 2026-12-03, #386)
             .default_value(json!(5000)),
         )
         .setting("image.mirror", w(Setting::boolean("Mirror")))

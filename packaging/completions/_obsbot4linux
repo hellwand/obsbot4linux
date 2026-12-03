@@ -177,7 +177,7 @@ _obsbot4linux() {
         compadd -S '' -- $reply
       fi
       ;;
-    watch) compadd -- auto pose target ;;
+    watch) compadd -- pose target ;;
   esac
 }
 

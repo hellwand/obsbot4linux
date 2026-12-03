@@ -113,9 +113,9 @@ fn an_identity_attempt_on_a_gone_camera_fails() {
 
 #[test]
 fn every_group_reads_exactly_its_leaves_and_sends_no_command() {
-    // the tracking on and the exposure manual, so that the target and the exposure values are
-    // asked too
-    let (mut cam, log) = model(tracking().ctrl(0x009a_0901, 1));
+    // the tracking on, the exposure manual and the automatic white balance off, so that the
+    // target, gain, time and temperature are asked too
+    let (mut cam, log) = model(tracking().ctrl(0x009a_0901, 1).ctrl(0x0098_090c, 0));
     let plan = cam.poll_plan().to_vec();
     for group in &plan {
         let values = cam.read(&group.name, &Ctx::none()).unwrap();
@@ -242,6 +242,58 @@ fn gain_and_time_are_read_while_the_exposure_is_manual_and_not_after_it_went_aut
     assert_eq!(cam.memory().exposure_mode, Some(json!("auto")));
     let before = ctrl_reads(&log).len();
     assert!(cam.read("uvc_exposure", &Ctx::none()).is_err());
+    assert_eq!(ctrl_reads(&log).len(), before);
+}
+
+const WB_AUTO: u32 = 0x0098_090c;
+const WB_TEMPERATURE: u32 = 0x0098_091a;
+
+#[test]
+fn the_temperature_is_not_read_while_the_automatic_white_balance_is_on() {
+    // #386: uvcvideo caches the temperature (GET_INFO without auto-update), and even a fresh
+    // read gave the last manual temperature while the automatic white balance ran (measured
+    // 2026-12-03). A read would show it as the camera's current value; so nothing is asked and
+    // the leaf goes to `unread`. Without the gate the group reads it and this test fails.
+    let (mut cam, log) = model(recorded().ctrl(WB_AUTO, 1));
+    // the automatic white balance not read yet: not asked either
+    assert!(matches!(
+        cam.read("uvc_white_balance", &Ctx::none()),
+        Err(CameraError::NoAnswer(_))
+    ));
+    let v = cam.read("uvc", &Ctx::none()).unwrap();
+    assert_eq!(v["image.white_balance.auto"], json!(true));
+    assert!(!v.contains_key("image.white_balance.temperature"));
+    assert_eq!(cam.memory().white_balance_auto, Some(json!(true)));
+    assert!(matches!(
+        cam.read("uvc_white_balance", &Ctx::none()),
+        Err(CameraError::NoAnswer(_))
+    ));
+    assert!(!ctrl_reads(&log).contains(&WB_TEMPERATURE));
+    assert!(log.sent().is_empty());
+}
+
+#[test]
+fn the_temperature_is_read_while_the_automatic_white_balance_is_off_and_not_after_it_went_on() {
+    let (mut cam, log) = model(recorded().ctrl(WB_AUTO, 0).ctrl(WB_TEMPERATURE, 4500));
+    cam.read("uvc", &Ctx::none()).unwrap();
+    let v = cam.read("uvc_white_balance", &Ctx::none()).unwrap();
+    assert_eq!(v["image.white_balance.temperature"], json!(4500));
+    assert_eq!(v.len(), 1);
+    assert_eq!(
+        ctrl_reads(&log)
+            .iter()
+            .filter(|i| **i == WB_TEMPERATURE)
+            .count(),
+        1
+    );
+    // the automatic white balance goes on: the next `uvc` read remembers it, the temperature is
+    // not asked again
+    cam.apply("image.white_balance.auto", &json!(true), &Ctx::none())
+        .unwrap();
+    cam.read("uvc", &Ctx::none()).unwrap();
+    assert_eq!(cam.memory().white_balance_auto, Some(json!(true)));
+    let before = ctrl_reads(&log).len();
+    assert!(cam.read("uvc_white_balance", &Ctx::none()).is_err());
     assert_eq!(ctrl_reads(&log).len(), before);
 }
 

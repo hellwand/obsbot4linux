@@ -202,7 +202,7 @@ _obsbot4linux() {
                     nospace=1
                 fi
                 ;;
-            watch) cands='auto pose target' ;;
+            watch) cands='pose target' ;;
         esac
     fi
     mapfile -t COMPREPLY < <(compgen -W "$cands" -- "$cur")

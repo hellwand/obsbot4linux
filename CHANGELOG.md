@@ -5,6 +5,10 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Tiny 2 Lite: `image.white_balance.temperature` is listed in `unread` while the automatic white balance is on: the camera reports the last manual temperature then, not the automatic one (Fixes #386).
+
 ## [1.1.0] - 2026-12-03
 
 Adds the V4L2 controls for OBS and other V4L2 apps (#66) and carries the 1.0.x fixes. Pairs with
