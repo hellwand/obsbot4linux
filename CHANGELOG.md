@@ -5,6 +5,16 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Tiny 2 Lite: tracking mode, field of view, HDR, exposure metering, mirror and LED brightness
+  appear as V4L2 controls of the camera, so OBS and `v4l2-ctl` can set them without the daemon.
+  The packages install a udev rule and a helper that map them into `uvcvideo` on every plug-in.
+  Read-back shows only the last value written through V4L2, and field of view is lost while the
+  camera sleeps; both are described in the README (Refs #66). The idea of mapping the camera's
+  extension unit controls this way is known from [cgevans/tiny2](https://github.com/cgevans/tiny2);
+  no code was taken from it, and the controls use ids of their own that do not collide with it.
+
 ### Known issues
 
 - Tiny 2 Lite: this replaces the 1.0.0 entry on #329 (a `zoom.factor` or `zoom.field_of_view`

@@ -111,6 +111,54 @@ obsbot4linux watch --live pose             # the state as JSON lines, as it chan
 Protocol 2 is described in [docs/protocol-2.md](docs/protocol-2.md); the evidence for every
 setting of the Tiny 2 Lite is in [docs/field-ledger.md](docs/field-ledger.md).
 
+## OBS and other V4L2 apps
+
+On the Tiny 2 Lite, six settings also appear as controls of the camera's video device, so OBS
+(Properties of a Video Capture Device), `v4l2-ctl` and other V4L2 apps can set them without the
+daemon running:
+
+| Control                    | Values                                                                  |
+| -------------------------- | ----------------------------------------------------------------------- |
+| `OBSBOT Tracking Mode`     | Static, Group, Normal, Upper body, Close-up, Headless, Lower body, Hand |
+| `OBSBOT Field of View`     | Wide, Medium, Narrow                                                    |
+| `OBSBOT HDR`               | Off, On                                                                 |
+| `OBSBOT Exposure Metering` | Global, Face                                                            |
+| `OBSBOT Mirror`            | Off, On                                                                 |
+| `OBSBOT LED Brightness`    | Off, Low, Medium, High                                                  |
+
+```sh
+v4l2-ctl -d /dev/video0 -L                                  # lists them with their value names
+v4l2-ctl -d /dev/video0 --set-ctrl=obsbot_led_brightness=2  # the name v4l2-ctl derives
+```
+
+The packages install a udev rule and a small helper (`/usr/lib/obsbot4linux/obsbot4linux-v4l2map`)
+that map the controls into the kernel's `uvcvideo` driver whenever the camera is plugged in. The
+rule is active by default; without it nothing else changes. To apply it to a camera that is
+already plugged in, without re-plugging:
+
+```sh
+sudo udevadm trigger --action=add --subsystem-match=video4linux
+```
+
+Limits you should know about:
+
+- **The controls do not read back reliably.** The kernel answers a read from a cache of the
+  last value written through V4L2, and before the first write it shows a raw status number that
+  is none of the menu entries. A change made by the daemon, the command line, the widget or the
+  camera itself (gesture, power-on mode) does not show in V4L2 apps. The command line and the
+  daemon's state are the source of truth. OBS does not read these controls; it shows its own
+  saved value and writes only when you change one.
+- **Field of View is lost while the camera is asleep.** The camera ignores that command asleep,
+  and V4L2 cannot tell, so the app then shows a value the camera did not take. Wake the camera
+  first. The daemon refuses the same write asleep; the V4L2 path cannot.
+- **Only these six.** Everything else (presets, zones, gimbal moves, audio, sleep settings,
+  `led.blink`) stays with the daemon and the command line; zoom, pan, tilt, exposure and white
+  balance are standard V4L2 controls anyway.
+- **The kernel will drop the interface eventually.** The ioctl that maps the controls
+  (`UVCIOC_CTRL_MAP`) is deprecated: the kernel logs `UVCIOC_CTRL_MAP ioctl will be eventually
+removed` once per boot. When it is gone, the helper does nothing and the cameras work as before,
+  minus these controls; the daemon and command line are not affected.
+
 ## Licence
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). Code taken over from Tiny4Linux is
