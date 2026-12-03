@@ -183,6 +183,7 @@ fn c_name(name: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
+/// Checks only the kernel's limits; `v4l2map::problems` checks the table rules.
 /// The kernel structs for `menu` on extension unit `entity` (the GUID as raw descriptor bytes),
 /// selector `selector`: a MENU control whose entries carry the whole command word at bit 0.
 /// The returned mapping points into the returned entries; keep both alive for the ioctl.
@@ -554,6 +555,8 @@ mod tests {
         assert_eq!(map_result(Err(Errno::EACCES)), Err(MapError::Denied));
         assert_eq!(map_result(Err(Errno::EPERM)), Err(MapError::Denied));
         assert_eq!(map_result(Err(Errno::ENODEV)), Err(MapError::Gone));
+        assert_eq!(map_result(Err(Errno::ENXIO)), Err(MapError::Gone));
+        assert_eq!(map_result(Err(Errno::ESHUTDOWN)), Err(MapError::Gone));
         assert_eq!(
             map_result(Err(Errno::EINVAL)),
             Err(MapError::Other(Errno::EINVAL))
@@ -620,6 +623,22 @@ mod tests {
             },
             V4l2Menu {
                 entries: vec![(&*long, 0)],
+                ..ok.clone()
+            },
+            V4l2Menu {
+                name: "",
+                ..ok.clone()
+            },
+            V4l2Menu {
+                name: "a\0b",
+                ..ok.clone()
+            },
+            V4l2Menu {
+                entries: vec![("", 0)],
+                ..ok.clone()
+            },
+            V4l2Menu {
+                entries: vec![("a\0b", 0)],
                 ..ok.clone()
             },
             V4l2Menu {

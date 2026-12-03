@@ -42,7 +42,7 @@ dir=$(dirname "$prog")
 [ "$dir" = /usr/lib/obsbot4linux ] || fail "helper directory is $dir, packages use /usr/lib/obsbot4linux"
 name=$(basename "$rule")
 meta=$root/crates/obsbot4linux/Cargo.toml
-grep -q 'usr/lib/obsbot4linux' "$root/packaging/arch/PKGBUILD" || fail "PKGBUILD does not install the helper to $dir"
+grep -q 'obsbot4linux-v4l2map -t "\$pkgdir/usr/lib/obsbot4linux"' "$root/packaging/arch/PKGBUILD" || fail "PKGBUILD does not install the helper to $dir"
 grep -q "packaging/udev/$name.* \"\$pkgdir/usr/lib/udev/rules.d\"" "$root/packaging/arch/PKGBUILD" || fail "PKGBUILD does not install $name to /usr/lib/udev/rules.d"
 grep -q "\"usr/lib/obsbot4linux/\"" "$meta" || fail "the deb assets do not install the helper to $dir"
 grep -q "packaging/udev/$name\", \"usr/lib/udev/rules.d/\"" "$meta" || fail "the deb assets do not install the rule"

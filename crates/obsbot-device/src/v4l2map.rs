@@ -16,6 +16,9 @@ pub const ID_RANGE: std::ops::RangeInclusive<u32> = 0x0A35_6440..=0x0A35_647F;
 /// in `uvc_xu_control_mapping`).
 pub const NAME_MAX: usize = 31;
 
+/// The most entries one menu may have (`UVC_MAX_CONTROL_MENU_ENTRIES` in the kernel).
+pub const MENU_MAX: usize = 32;
+
 /// One V4L2 menu control: every entry's value is a whole command word, little-endian, at bit
 /// offset 0 of the extension-unit selector.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,8 +67,23 @@ pub fn problems(menus: &[V4l2Menu]) -> Vec<String> {
         if m.entries.is_empty() {
             out.push(format!("{n}: no entries"));
         }
+        if m.leaf.is_empty() {
+            out.push(format!("{n}: leaf is empty"));
+        }
+        if m.entries.len() > MENU_MAX {
+            out.push(format!("{n}: more than {MENU_MAX} entries"));
+        }
         let mut entry_names = HashSet::new();
+        let mut words = HashSet::new();
         for (en, word) in &m.entries {
+            if en.is_empty() || en.len() > NAME_MAX {
+                out.push(format!(
+                    "{n}: entry name {en:?} must be 1..={NAME_MAX} bytes"
+                ));
+            }
+            if !words.insert(*word) {
+                out.push(format!("{n}: word {word:#x} of {en} used twice"));
+            }
             if !entry_names.insert(*en) {
                 out.push(format!("{n}: entry {en} twice"));
             }
@@ -151,6 +169,40 @@ mod tests {
     fn a_name_the_kernel_would_truncate_is_refused() {
         let mut m = menu();
         m.name = "OBSBOT a name that is much too long";
+        assert_eq!(problems(&[m]).len(), 1);
+    }
+
+    #[test]
+    fn an_entry_name_the_kernel_would_truncate_or_lose_is_refused() {
+        // uvc_menu_info.name is 32 bytes including the NUL.
+        for bad in ["", "an entry name that is much too long"] {
+            let mut m = menu();
+            m.entries.push((bad, 0x020101));
+            assert_eq!(problems(&[m]).len(), 1, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_menu_with_more_entries_than_the_kernel_takes_is_refused() {
+        let mut m = menu();
+        m.entries = (0..=MENU_MAX as u32)
+            .map(|i| (&*format!("e{i}").leak(), i))
+            .collect();
+        assert_eq!(problems(&[m]).len(), 1);
+    }
+
+    #[test]
+    fn two_entries_with_one_command_word_are_refused() {
+        // The kernel matches a read-back by word: the second entry could never be selected.
+        let mut m = menu();
+        m.entries.push(("Other", 0x000101));
+        assert_eq!(problems(&[m]).len(), 1);
+    }
+
+    #[test]
+    fn a_menu_without_a_leaf_is_refused() {
+        let mut m = menu();
+        m.leaf = "";
         assert_eq!(problems(&[m]).len(), 1);
     }
 

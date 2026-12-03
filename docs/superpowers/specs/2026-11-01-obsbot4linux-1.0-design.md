@@ -71,8 +71,8 @@ command catalogue. Section 13 lists them.
 - **The camera is the truth.** Byte-exact frame tests and recordings are kept: they encode
   what the camera understands, not our design.
 - **The daemon owns the device.** No client touches the camera.
-- **V4L2 controls.** Kernel mappings of short commands (5.13) are the one path to the
-  camera besides the daemon. A V4L2 application that writes one of them sends the same
+- **V4L2 controls.** Kernel mappings of short commands (5.13) are the one path for
+  short commands besides the daemon. A V4L2 application that writes one of them sends the same
   command the daemon sends for that value; the daemon sees the change at its next status read
   and reports it as camera state, as it does for the standard UVC controls that V4L2
   applications already write. The mappings are installed by a helper the daemon does not run
@@ -1022,7 +1022,7 @@ or the widget. This section is the contract; the decision and its measurements a
 - **Helper and udev.** A small binary, `obsbot4linux-v4l2map`, is run by a udev rule on every
   `add` of the camera's first video node (vendor id `3564`) and installs the mappings with
   `UVCIOC_CTRL_MAP`, then exits. The rule is active by default. The helper sends no command
-  to the camera; the kernel issues `GET_INFO` and `GET_LEN` on selector 6 once per mapping,
+  to the camera; the kernel issues `GET_INFO` and `GET_LEN` on selector 6 once, at the first mapping,
   the same requests it makes at enumeration. The daemon neither maps nor changes. Mappings
   live in the driver until the device goes (unplug, re-enumeration, unbind), so the rule
   re-applies them after every re-enumeration (5.3). `EEXIST` means present and is not an

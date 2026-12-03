@@ -153,6 +153,10 @@ Limits you should know about:
 - **Field of View is lost while the camera is asleep.** The camera ignores that command asleep,
   and V4L2 cannot tell, so the app then shows a value the camera did not take. Wake the camera
   first. The daemon refuses the same write asleep; the V4L2 path cannot.
+- **Choosing Hand in OBSBOT Tracking Mode wakes a sleeping camera** (the daemon's `set` does
+  the same).
+- **Person tracking modes fall back to Static when nobody is in the picture;** V4L2 keeps
+  showing the mode you chose.
 - **Only these six.** Everything else (presets, zones, gimbal moves, audio, sleep settings,
   `led.blink`) stays with the daemon and the command line; zoom, pan, tilt, exposure and white
   balance are standard V4L2 controls anyway.
