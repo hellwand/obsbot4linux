@@ -5,10 +5,15 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
+Timed gimbal moves and a preset recall speed (#80); the white balance temperature is no longer
+shown stale under automatic white balance (#386). Works with obsbot4linux-dux (widget) 1.1.0.
+
 ### Added
 
 - Tiny 2 Lite: `do gimbal.move` takes `time` (0.5 to 10 s, 0x65c4) instead of a `speed` (tilt up to 80 as with a speed): the gimbal arrives after about 1.2 times that time. Every moved axis gets the same time, because with unequal times the slower axis runs past its target (Refs #80).
-- Tiny 2 Lite: `do preset.recall` takes `speed` (10 to 50 degrees per second); without it the recall goes at its usual speed (Refs #80).
+- Tiny 2 Lite: `do preset.recall` takes `speed` (10 to 50 degrees per second, measured within about 15 %); without it the recall goes at its usual speed (Refs #80).
 
 ### Fixed
 
