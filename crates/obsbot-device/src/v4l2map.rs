@@ -115,6 +115,20 @@ mod tests {
     }
 
     #[test]
+    fn a_model_with_menus_names_the_unit_and_a_selector_it_uses() {
+        // The helper maps onto the GUID and selector of the entry: without a GUID it finds no
+        // unit, and a selector outside the model's own would let the kernel write a selector
+        // the daemon never uses (8.3).
+        for m in crate::registry::REGISTRY.models {
+            if (m.v4l2_menus)().is_empty() {
+                continue;
+            }
+            assert!(m.xu_guid.is_some(), "{}", m.key);
+            assert!(m.selectors.contains(&m.v4l2_selector), "{}", m.key);
+        }
+    }
+
+    #[test]
     fn a_good_table_has_no_problems() {
         assert_eq!(problems(&[menu()]), Vec::<String>::new());
     }

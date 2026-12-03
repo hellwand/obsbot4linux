@@ -52,6 +52,27 @@ pub fn guid(b: &[u8; 16]) -> String {
     )
 }
 
+/// The 16 descriptor bytes of a GUID in the text form of [`guid`], which this inverts (the
+/// kernel's `UVCIOC_CTRL_MAP` takes the raw bytes). `None` for anything but 8-4-4-4-12 hex.
+pub fn guid_bytes(text: &str) -> Option<[u8; 16]> {
+    let groups: Vec<&str> = text.split('-').collect();
+    if groups.iter().map(|g| g.len()).collect::<Vec<_>>() != [8, 4, 4, 4, 12] {
+        return None;
+    }
+    let hex: String = groups.concat();
+    if !hex.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut b = [0u8; 16];
+    for (i, out) in b.iter_mut().enumerate() {
+        *out = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()?;
+    }
+    b[0..4].reverse();
+    b[4..6].reverse();
+    b[6..8].reverse();
+    Some(b)
+}
+
 /// The UVC extension units in raw USB descriptors (the sysfs file `descriptors`): every
 /// class-specific interface descriptor (type `0x24`) of subtype `0x06` inside a video control
 /// interface (class `0x0e`, subclass `0x01`), as unit id, GUID and control count. Subtype
@@ -212,5 +233,27 @@ mod tests {
     fn guids_read_their_first_three_fields_little_endian() {
         let b: [u8; 16] = std::array::from_fn(|i| i as u8);
         assert_eq!(guid(&b), "03020100-0504-0706-0809-0a0b0c0d0e0f");
+    }
+
+    #[test]
+    fn a_guid_text_turns_back_into_its_descriptor_bytes() {
+        // UVCIOC_CTRL_MAP needs the bytes as they stand in the descriptor; a wrong byte order
+        // answers ENOENT and no control appears.
+        let raw = hex::decode("91721e9a436883466d9239bc7906ee49").unwrap();
+        assert_eq!(
+            guid_bytes("9a1e7291-6843-4683-6d92-39bc7906ee49").map(|b| b.to_vec()),
+            Some(raw)
+        );
+        let b: [u8; 16] = std::array::from_fn(|i| (i * 17) as u8);
+        assert_eq!(guid_bytes(&guid(&b)), Some(b));
+        for bad in [
+            "",
+            "9a1e7291-6843-4683-6d92-39bc7906ee4",
+            "9a1e7291-6843-4683-6d9239bc7906ee49",
+            "9a1e7291-6843-4683-6d92-39bc7906ee4g",
+            "+a1e7291-6843-4683-6d92-39bc7906ee49",
+        ] {
+            assert_eq!(guid_bytes(bad), None, "{bad:?}");
+        }
     }
 }

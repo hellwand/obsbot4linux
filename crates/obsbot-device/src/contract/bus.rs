@@ -62,6 +62,9 @@ pub struct ModelEntry {
     /// The model's V4L2 menus for the `obsbot4linux-v4l2map` helper (1.1); `v4l2map::none`
     /// for a model without evidence.
     pub v4l2_menus: fn() -> Vec<V4l2Menu>,
+    /// The extension-unit selector the V4L2 menus write (one of `selectors`); unused, and 0,
+    /// when the table is empty.
+    pub v4l2_selector: u8,
 }
 
 /// The vendor table and the registered models (8.1).

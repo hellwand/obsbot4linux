@@ -33,6 +33,7 @@ const A: ModelEntry = ModelEntry {
     xu_guid: Some("00000000-0000-0000-0000-000000000001"),
     selectors: &[2, 6],
     v4l2_menus: obsbot_device::v4l2map::none,
+    v4l2_selector: 0,
 };
 const B: ModelEntry = ModelEntry {
     key: "model-b",
@@ -48,6 +49,7 @@ const B: ModelEntry = ModelEntry {
     xu_guid: None,
     selectors: &[],
     v4l2_menus: obsbot_device::v4l2map::none,
+    v4l2_selector: 0,
 };
 static ONE: Registry = Registry {
     vendors: &[0x3564],

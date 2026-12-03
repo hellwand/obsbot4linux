@@ -42,6 +42,7 @@ pub const ENTRY: ModelEntry = ModelEntry {
     xu_guid: Some(XU_GUID),
     selectors: &[FRAMED, SHORT, PRESET_LIST, PRESET_ENTRY],
     v4l2_menus: crate::models::tiny2lite::v4l2::menus,
+    v4l2_selector: SHORT,
 };
 
 /// The leaves of the status block (group `status`), in block order.
@@ -500,5 +501,9 @@ mod tests {
         assert!(firmware_query, "the firmware query of 8.8");
         assert_eq!(ENTRY.identity_tier, Tier::FiveSeconds);
         assert_eq!(ENTRY.selectors, [2, 6, 0x0c, 0x0d]);
+        assert_eq!(
+            ENTRY.v4l2_selector, 6,
+            "the V4L2 menus are short commands (1.1 plan 2)"
+        );
     }
 }

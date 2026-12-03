@@ -36,6 +36,7 @@ pub const ENTRY: ModelEntry = ModelEntry {
     xu_guid: None,
     selectors: &[],
     v4l2_menus: crate::v4l2map::none,
+    v4l2_selector: 0,
 };
 
 fn w(s: Setting, asleep: Asleep) -> Setting {
