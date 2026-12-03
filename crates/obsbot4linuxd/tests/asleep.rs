@@ -199,3 +199,48 @@ fn a_restart_write_is_answered_on_acceptance_and_then_nothing_is_sent() {
         "nothing after the restart write until the device went: {after:?}"
     );
 }
+
+/// 4.2, 5.7 (#377): asleep the camera no longer says where a group that it does not keep is
+/// (the Tiny 2 Lite reports the sleep pose, not the last awake one). Presenting the last awake
+/// values as current would mislead a client, so the leaves are `unread` from the very state
+/// that shows `asleep: true`, with their last values, until the first read after the wake.
+/// fake-b's `beacon` group stands for a group that is not kept; `led` is kept.
+#[test]
+fn a_group_the_camera_does_not_keep_is_unread_from_the_state_that_shows_asleep() {
+    let d = Daemon::start();
+    let (mut c, _) = d.hello(true, &[]);
+    let before = c.get(B, Some(&["beacon", "led"]));
+    let color = before["ok"]["state"]["beacon"]["color"].clone();
+    d.control(&format!("{{\"sleep\":\"{B}\"}}"));
+    let ev = c
+        .event(T, asleep(true))
+        .expect("the status read shows asleep");
+    let unread = ev["state"]["unread"].as_array().unwrap();
+    assert!(
+        unread.contains(&json!("beacon.color")),
+        "not kept: unread in the same state as asleep: {unread:?}"
+    );
+    assert_eq!(
+        at(&ev["state"], "beacon.color"),
+        &color,
+        "the last value stays"
+    );
+    assert!(
+        !unread
+            .iter()
+            .any(|u| u.as_str().unwrap().starts_with("led.")),
+        "a group the camera keeps is current asleep: {unread:?}"
+    );
+    d.control(&format!("{{\"wake\":\"{B}\"}}"));
+    let ev = c
+        .event(T, |e| {
+            state_of(B)(e)
+                && e["state"]["asleep"] == json!(false)
+                && !e["state"]["unread"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("beacon.color"))
+        })
+        .expect("the wake read reads the group again");
+    assert_eq!(ev["state"]["asleep"], false);
+}

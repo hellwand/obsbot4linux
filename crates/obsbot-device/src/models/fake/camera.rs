@@ -130,12 +130,12 @@ fn sample(s: &Setting) -> Value {
     }
 }
 
-/// (group name, tier, readable asleep, live topic and its faster tier).
-pub(crate) type Rule<'a> = (&'a str, Tier, bool, Option<(&'a str, Tier)>);
+/// (group name, tier, readable asleep, kept asleep, live topic and its faster tier).
+pub(crate) type Rule<'a> = (&'a str, Tier, bool, bool, Option<(&'a str, Tier)>);
 
 /// Builds a poll plan: one group per first path segment, `status` for `asleep`. `rules`
-/// gives (segment, tier, readable asleep, live topic and its tier); other segments get
-/// `default`. Leaves without a readback are in no group.
+/// gives (segment, tier, readable asleep, kept asleep, live topic and its tier); other
+/// segments get `default` and keep their values asleep. Leaves without a readback are in no group.
 pub(crate) fn plan_by_segment(desc: &Description, rules: &[Rule<'_>], default: Tier) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
     for path in desc
@@ -159,8 +159,9 @@ pub(crate) fn plan_by_segment(desc: &Description, rules: &[Rule<'_>], default: T
             name: name.to_string(),
             tier: rule.map_or(default, |r| r.1),
             asleep: rule.is_some_and(|r| r.2),
+            kept_asleep: rule.is_none_or(|r| r.3),
             live: rule
-                .and_then(|r| r.3)
+                .and_then(|r| r.4)
                 .map(|(topic, tier)| crate::contract::LiveTier {
                     topic: topic.into(),
                     tier,

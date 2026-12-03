@@ -36,6 +36,8 @@ All notable changes to OBSBot4Linux. The format follows
   `asleep` flag itself is late (#328).
 - Tiny 2 Lite: `exposure.gain` and `exposure.time` are listed in `unread` while the exposure is
   automatic: the camera's value is not readable then (Fixes #366).
+- Tiny 2 Lite: while the camera sleeps, the live pose and the target are listed in `unread`
+  instead of presenting the last awake values; `on_air` is read while asleep (#377).
 
 ### Changed
 

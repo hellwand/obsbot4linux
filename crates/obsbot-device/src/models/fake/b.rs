@@ -196,12 +196,12 @@ pub(crate) fn shape() -> &'static Shape {
         let plan = plan_by_segment(
             &description,
             &[
-                ("status", Tier::Second, true, None),
-                ("on_air", Tier::Second, false, None),
-                ("led", Tier::Second, false, None),
-                ("exposure", Tier::Second, false, None),
-                ("beacon", Tier::Minute, false, None),
-                ("presets", Tier::Touched, false, None),
+                ("status", Tier::Second, true, true, None),
+                ("on_air", Tier::Second, false, true, None),
+                ("led", Tier::Second, false, true, None),
+                ("exposure", Tier::Second, false, true, None),
+                ("beacon", Tier::Minute, false, false, None),
+                ("presets", Tier::Touched, false, true, None),
             ],
             Tier::FiveSeconds,
         );

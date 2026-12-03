@@ -34,6 +34,7 @@ fn group(name: &str, tier: Tier, asleep: bool, leaves: &[&str]) -> Group {
         name: name.into(),
         tier,
         asleep,
+        kept_asleep: true,
         live: None,
         leaves: leaves.iter().map(|l| l.to_string()).collect(),
     }
