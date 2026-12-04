@@ -5,10 +5,12 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
-## [1.3.0-rc.1] - 2026-12-04
+## [1.3.0] - 2026-12-04
 
-This is a release candidate: the daemon can lend a camera to the firmware updater, so a
-firmware update no longer needs the daemon stopped (#404, #405, #406).
+The daemon can lend a camera to the firmware updater, so a firmware update no longer needs the
+daemon stopped (#404, #405, #406). Tested with a real flash of a Tiny 2 Lite through
+obsbot4linux-updater while the socket and the widget kept running. Works with
+obsbot4linux-dux (widget) 1.1.0.
 
 ### Added
 
