@@ -56,6 +56,13 @@
       "groupSlug": "release-tooling"
     },
     {
+      "description": "The ubuntu container image of the release binary job sets the glibc floor (2.34) the README promises and the release check enforces: digest updates only, never a major or minor version change.",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["ubuntu"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    },
+    {
       "matchUpdateTypes": ["major"],
       "groupName": null
     }
