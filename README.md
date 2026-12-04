@@ -174,6 +174,14 @@ Limits you should know about:
   `uvcvideo` module is loaded. When it is gone, the helper does nothing and the cameras work as
   before, minus these controls; the daemon and command line are not affected.
 
+## Firmware updates
+
+[obsbot4linux-updater](https://github.com/hellwand/obsbot4linux-updater) is a separate,
+unofficial tool that flashes an official OBSBOT firmware file onto the camera from Linux,
+without OBSBOT Center. Use it at your own risk; it is tested only on the Tiny 2 Lite with
+firmware 6.2.8.1. Stop `obsbot4linux.socket` and `obsbot4linux.service` before an update; from
+obsbot4linux 1.3 on, the daemon lends the camera to the updater and this is no longer needed.
+
 ## Licence
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). Code taken over from Tiny4Linux is
