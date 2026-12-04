@@ -277,7 +277,7 @@ Paths of the test models only (fake mode): `beacon.color` (enum) and `beacon.pul
 `fake-b`, a group no client knows.
 
 Actions: `gimbal.move`, `gimbal.stop`, `gimbal.turn`, `zoom.move`, `zoom.stop`, `preset.save`,
-`preset.recall`, `preset.rename`, `preset.delete`, `view.save`, `view.go`, `view.rename`,
+`preset.recall`, `preset.rename`, `preset.delete`, `preset.set_mode`, `view.save`, `view.go`, `view.rename`,
 `view.delete`, `zone.return_here`, `zone.go_return`, `hand.return_here`, `hand.go_return`,
 `hand.return_clear`, `hand.area_reset`, `power_on.set_pose`,
 `power_on.use_current`, `power_on.use_preset`, `power_on.go`, `sleep`, `wake`,

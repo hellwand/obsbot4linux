@@ -104,6 +104,8 @@ fn act(values: &mut Values, action: &str, p: &Params) -> Option<Params> {
         "zoom.move" => {
             values.insert("zoom.factor".into(), p["factor"].clone());
         }
+        // `preset.set_mode` and the `mode` of `preset.save` change nothing the fake stores: the
+        // camera cannot report a preset's mode (#105), so the state shows none
         "preset.save" => {
             let slot = p["slot"].as_u64().unwrap_or(0);
             // The fake's own behaviour: an unnamed preset has an empty name. What the
@@ -195,9 +197,11 @@ fn check(action: &str, p: &Params, state: &State) -> Result<(), Refusal> {
             "gimbal.move needs pan, tilt or both",
         )),
         "preset.save" => needs_item(state, "presets", "slot", None),
-        "preset.recall" | "preset.rename" | "preset.delete" | "power_on.use_preset" => {
-            needs_item(state, "presets", "slot", p.get("slot"))
-        }
+        "preset.recall"
+        | "preset.rename"
+        | "preset.delete"
+        | "preset.set_mode"
+        | "power_on.use_preset" => needs_item(state, "presets", "slot", p.get("slot")),
         "view.save" => needs_item(state, "views", "id", None),
         "view.go" | "view.rename" | "view.delete" => needs_item(state, "views", "id", p.get("id")),
         _ => Ok(()),

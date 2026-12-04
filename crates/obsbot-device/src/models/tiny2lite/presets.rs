@@ -164,6 +164,51 @@ pub fn delete(slot: u8, seq: u16) -> Result<[u8; FRAME_SIZE]> {
     Ok(frame(RECEIVER, 0x3984, &(slot as u32).to_le_bytes(), seq))
 }
 
+/// The tracking modes a preset can apply when it is recalled (#105), with byte 0 of the
+/// preset's actions block. Measured on the camera (2026-12-04): `static` 0xff, `normal` 0x00,
+/// `close_up` 0x02 and `keep` 0x80 (the recall leaves the mode as it is). Inferred from the
+/// firmware, not measured: `upper_body` 0x01, `headless` 0x03, `lower_body` 0x04, `group` 0x09.
+/// Hand tracking (0x07 and 0x08) is left out: two values whose difference is not known.
+pub const PRESET_MODES: [(&str, u8); 8] = [
+    ("static", 0xff),
+    ("normal", 0x00),
+    ("upper_body", 0x01),
+    ("close_up", 0x02),
+    ("headless", 0x03),
+    ("lower_body", 0x04),
+    ("group", 0x09),
+    ("keep", 0x80),
+];
+
+/// Byte 0 of the actions block for a mode of [`PRESET_MODES`].
+pub fn preset_mode_byte(mode: &str) -> Option<u8> {
+    PRESET_MODES
+        .iter()
+        .find(|(name, _)| *name == mode)
+        .map(|(_, byte)| *byte)
+}
+
+/// The actions block of a preset (`0x3d84`): the slot as `u32`, then 40 bytes. Byte 0 is the
+/// tracking mode applied on recall (see [`PRESET_MODES`]); the other 39 bytes are the block the
+/// vendor app writes for a preset without picture actions (capture 10), so a write also clears
+/// any picture setting the vendor app stored with the preset. The camera sends no reply to this
+/// frame (measured 2026-12-04), and it cannot be read back without arming the firmware's zone
+/// Static flag (`0x3dc4`), so the model never reads it.
+pub fn actions(slot: u8, mode: u8, seq: u16) -> Result<[u8; FRAME_SIZE]> {
+    check_slot(slot)?;
+    let mut data = (slot as u32).to_le_bytes().to_vec();
+    data.push(mode);
+    data.extend_from_slice(&[0xff; 7]);
+    data.push(0x80);
+    data.extend_from_slice(&[0xff; 7]);
+    data.extend_from_slice(&[0x00; 4]);
+    data.extend_from_slice(&[0xff; 4]);
+    data.push(0x00);
+    data.extend_from_slice(&[0xff; 8]);
+    data.extend_from_slice(&[0x00; 7]);
+    Ok(frame(RECEIVER, 0x3d84, &data, seq))
+}
+
 /// Slowest and fastest recall speed in degrees per second. The first f32 after the slot is a
 /// scalar of 50 °/s (measured 2026-12-03, #80: 0.2 gives 8.7, 0.5 gives 23.5, 1.0 gives 51.5 to
 /// 54.6 °/s); above 1.0 it does not follow (2.0 gives about 170 °/s, 4.0 is not taken as a
@@ -644,6 +689,72 @@ mod tests {
             startup_with_ai(&read[..39], 0, 1).is_none(),
             "a short answer is not written back"
         );
+    }
+
+    /// The 44 bytes of data of a built actions frame, its command and its length field.
+    fn actions_data(slot: u8, mode: u8) -> (String, [u8; 2], u16) {
+        let f = actions(slot, mode, 1).unwrap();
+        (
+            hex::encode(&f[16..60]),
+            [f[10], f[11]],
+            u16::from_le_bytes([f[12], f[13]]),
+        )
+    }
+
+    #[test]
+    fn the_actions_block_matches_capture_10() {
+        // capture 10, seq 363: the vendor app's 0x3d84 for preset 0 with byte 0 = 0xfe
+        assert_eq!(
+            actions_data(0, 0xfe),
+            (
+                "00000000feffffffffffffff80ffffffffffffff00000000ffffffff00ffffffffffffffff00000000000000".into(),
+                [0x84, 0x3d],
+                44
+            )
+        );
+    }
+
+    #[test]
+    fn the_actions_block_matches_the_measured_session() {
+        // the frames sent to preset 2 in the camera session of 2026-12-04, whose recalls gave
+        // close_up, static, normal and an unchanged mode
+        let block = |x: &str| {
+            format!(
+                "02000000{x}ffffffffffffff80ffffffffffffff00000000ffffffff00ffffffffffffffff00000000000000"
+            )
+        };
+        for (name, x) in [
+            ("close_up", "02"),
+            ("static", "ff"),
+            ("normal", "00"),
+            ("keep", "80"),
+        ] {
+            let byte = preset_mode_byte(name).unwrap();
+            assert_eq!(actions_data(2, byte).0, block(x), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_inferred_modes_have_the_firmwares_bytes() {
+        // read from the work-mode table of firmware 6.2.8.1, not measured on the camera
+        let inferred = [
+            ("upper_body", 0x01),
+            ("headless", 0x03),
+            ("lower_body", 0x04),
+            ("group", 0x09),
+        ];
+        for (name, byte) in inferred {
+            assert_eq!(preset_mode_byte(name), Some(byte), "{name}");
+        }
+        // hand tracking has two bytes (0x07, 0x08) whose difference is not known: not offered
+        assert_eq!(preset_mode_byte("hand"), None);
+        assert_eq!(PRESET_MODES.len(), 8);
+    }
+
+    #[test]
+    fn the_actions_block_refuses_a_slot_outside_the_three() {
+        assert!(actions(SLOTS, 0x00, 0).is_err());
+        assert!(actions(SLOTS - 1, 0x00, 0).is_ok());
     }
 
     #[test]

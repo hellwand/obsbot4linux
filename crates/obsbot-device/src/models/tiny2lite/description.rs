@@ -88,6 +88,21 @@ fn name() -> Setting {
     Setting::string("Name", 32, true)
 }
 
+/// The tracking mode a preset applies when it is recalled (#105): the modes of
+/// [`super::presets::PRESET_MODES`], with `keep` only where `with_keep`. The camera cannot report
+/// it, so the label says so.
+fn preset_mode(with_keep: bool) -> Setting {
+    let modes: Vec<&str> = super::presets::PRESET_MODES
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| with_keep || *name != "keep")
+        .collect();
+    Setting::enumeration(
+        "Tracking mode applied on recall (cannot be read back)",
+        &modes,
+    )
+}
+
 /// The Tiny 2 Lite's settings (4.3), actions (4.4) and limits.
 pub fn description() -> Description {
     // U-18: only the start modes the vendor app confirms; another byte shows as raw:<n>
@@ -542,7 +557,17 @@ pub fn description() -> Description {
             Action::new("Save a preset", Asleep::Ignored)
                 .param("slot", slot())
                 .param("name", name().optional())
-                .param("pose", pose("Pose").optional()),
+                .param("pose", pose("Pose").optional())
+                .param("mode", preset_mode(false).optional()),
+        )
+        .action(
+            "preset.set_mode",
+            Action::new(
+                "Set the tracking mode a preset applies on recall",
+                Asleep::Unknown,
+            )
+            .param("slot", slot())
+            .param("mode", preset_mode(true)),
         )
         .action(
             "preset.recall",
@@ -791,7 +816,7 @@ mod tests {
             "zoom.factor",
             "zoom.field_of_view",
         ];
-        const ACTIONS: [&str; 26] = [
+        const ACTIONS: [&str; 27] = [
             "factory_reset",
             "gimbal.move",
             "gimbal.stop",
@@ -808,6 +833,7 @@ mod tests {
             "preset.recall",
             "preset.rename",
             "preset.save",
+            "preset.set_mode",
             "sleep",
             "view.delete",
             "view.go",

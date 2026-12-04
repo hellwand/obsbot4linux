@@ -870,6 +870,13 @@ fn observe_answers_from_the_state_and_asks_the_rest() {
         .unwrap();
     assert_eq!(moved.result, "fail (not confirmed)", "{}", report(&out));
     assert!(String::from_utf8_lossy(&out.stdout).contains("observed: pose "));
+    // a preset's mode is write-only (#105): its row recalls the script's own preset and reads
+    // the tracking mode (fake-a keeps no mode per preset, so the row is asked)
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("observed: recalled slot "),
+        "{}",
+        report(&out)
+    );
     let unconfirmed_fail = rows
         .iter()
         .filter(|r| r.result.starts_with("fail") && r.result != "fail (not confirmed)")
@@ -1434,6 +1441,32 @@ fn rows_that_cannot_show_an_effect_on_a_camera_at_rest_get_a_set_up() {
             c.state["hand"]["area"]["pan"],
             json!({"min": -45, "max": 45}),
             "the area is the default already"
+        );
+    }
+
+    // a preset's mode (#105, write-only) is set on the script's own preset while the camera
+    // shows another mode, so the recall that shows it has something to change, awake and
+    // asleep
+    let modes: Vec<_> = calls
+        .iter()
+        .filter(|c| c.action == "preset.set_mode")
+        .collect();
+    assert!(modes.len() >= 2, "awake and asleep: {}", modes.len());
+    for c in modes {
+        let slot = c.params["slot"].as_str();
+        assert!(
+            c.state["presets"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|i| i["slot"].as_u64().map(|n| n.to_string()).as_deref() == Some(slot)),
+            "slot {slot} holds no preset: {}",
+            c.state["presets"]
+        );
+        assert_ne!(
+            c.state["tracking"]["mode"].as_str(),
+            Some(c.params["mode"].as_str()),
+            "the camera shows the row's mode already"
         );
     }
 

@@ -1527,6 +1527,33 @@
     "preset.save": {
       "label": "Save a preset",
       "params": {
+        "mode": {
+          "type": "enum",
+          "label": "Tracking mode applied on recall (cannot be read back)",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "values": [
+            "static",
+            "normal",
+            "upper_body",
+            "close_up",
+            "headless",
+            "lower_body",
+            "group"
+          ],
+          "writable": [
+            "static",
+            "normal",
+            "upper_body",
+            "close_up",
+            "headless",
+            "lower_body",
+            "group"
+          ],
+          "optional": true
+        },
         "name": {
           "type": "string",
           "label": "Name",
@@ -1580,6 +1607,51 @@
         }
       },
       "asleep": "ignored"
+    },
+    "preset.set_mode": {
+      "label": "Set the tracking mode a preset applies on recall",
+      "params": {
+        "mode": {
+          "type": "enum",
+          "label": "Tracking mode applied on recall (cannot be read back)",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "values": [
+            "static",
+            "normal",
+            "upper_body",
+            "close_up",
+            "headless",
+            "lower_body",
+            "group",
+            "keep"
+          ],
+          "writable": [
+            "static",
+            "normal",
+            "upper_body",
+            "close_up",
+            "headless",
+            "lower_body",
+            "group",
+            "keep"
+          ]
+        },
+        "slot": {
+          "type": "number",
+          "label": "Preset slot",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "min": 0,
+          "max": 2,
+          "step": 1
+        }
+      },
+      "asleep": "unknown"
     },
     "sleep": {
       "label": "Sleep",

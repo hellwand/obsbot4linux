@@ -183,6 +183,16 @@ fn action_rows() -> Vec<(&'static str, Value, Vec<Frame>)> {
             json!({"slot": 2, "name": name32, "pose": pose_hi}),
             vec![framed(0x3e04), framed(0x3a84)],
         ),
+        (
+            "preset.save",
+            json!({"slot": 1, "mode": "group"}),
+            vec![framed(0x3944), framed(0x3d84)],
+        ),
+        (
+            "preset.save",
+            json!({"slot": 2, "name": name32, "pose": pose_lo, "mode": "static"}),
+            vec![framed(0x3e04), framed(0x3a84), framed(0x3d84)],
+        ),
         ("preset.recall", json!({"slot": 2}), vec![framed(0x39c4)]),
         (
             "preset.recall",
@@ -251,6 +261,22 @@ fn action_rows() -> Vec<(&'static str, Value, Vec<Frame>)> {
             vec![framed_to(0x02, 0xa802)],
         ),
     ];
+    for mode in [
+        "static",
+        "normal",
+        "upper_body",
+        "close_up",
+        "headless",
+        "lower_body",
+        "group",
+        "keep",
+    ] {
+        rows.push((
+            "preset.set_mode",
+            json!({"slot": 0, "mode": mode}),
+            vec![framed(0x3d84)],
+        ));
+    }
     for factor in [1.0, 4.0] {
         for speed in ["slow", "medium", "fast"] {
             rows.push((

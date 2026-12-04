@@ -377,7 +377,11 @@ pub const LEVELS: &[Row] = &[
         "capture 11 (30); measured 2026-10-31 (#98); 10 and 50: measured 2026-11-25 (U-12)",
     ),
     row("do:zoom.stop", Level::Measured, "measured 2026-10-31 (#98)"),
-    row("do:preset.save", Level::Captured, "capture 10"),
+    row(
+        "do:preset.save",
+        Level::Captured,
+        "capture 10; `mode`: measured 2026-12-04 (#105), as `preset.set_mode`",
+    ),
     row(
         "do:preset.recall",
         Level::Captured,
@@ -388,6 +392,11 @@ pub const LEVELS: &[Row] = &[
         "do:preset.delete",
         Level::Captured,
         "capture 10; CS-2 capture F (2026-11-26)",
+    ),
+    row(
+        "do:preset.set_mode",
+        Level::Measured,
+        "measured 2026-12-04 (#105: static, normal, close_up and keep on recall; no reply); upper_body, headless, lower_body, group: inferred from the firmware, not measured",
     ),
     row("do:view.save", Level::Captured, "capture 11"),
     row("do:view.go", Level::Measured, "measured 2026-10-31 (#100)"),

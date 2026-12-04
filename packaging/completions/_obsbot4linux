@@ -31,6 +31,8 @@ _obsbot4linux_values() {
     'led.blink') reply=(false off on true) ;;
     'power_on.mode') reply=(close_up group hand headless lower_body normal static upper_body) ;;
     'power_on.start.mode') reply=(normal unset) ;;
+    'preset.save mode') reply=(close_up group headless lower_body normal static upper_body) ;;
+    'preset.set_mode mode') reply=(close_up group headless keep lower_body normal static upper_body) ;;
     'sleep.auto.enabled') reply=(false off on true) ;;
     'sleep.background') reply=(black image) ;;
     'sleep.background_mirror') reply=(false off on true) ;;
@@ -55,7 +57,8 @@ _obsbot4linux_params() {
     'preset.delete') reply=(slot=) ;;
     'preset.recall') reply=(slot= speed=) ;;
     'preset.rename') reply=(name= slot=) ;;
-    'preset.save') reply=(name= pose= slot=) ;;
+    'preset.save') reply=(mode= name= pose= slot=) ;;
+    'preset.set_mode') reply=(mode= slot=) ;;
     'view.delete') reply=(id=) ;;
     'view.go') reply=(id=) ;;
     'view.rename') reply=(id= name=) ;;
@@ -99,8 +102,8 @@ _obsbot4linux() {
     image.sharpness image.white_balance.auto image.white_balance.temperature led.blink
     led.brightness on_air.active on_air.apps power_on.go power_on.mode power_on.set_pose
     power_on.start.mode power_on.start.pose power_on.start.source power_on.use_current
-    power_on.use_preset preset.delete preset.recall preset.rename preset.save presets sleep
-    sleep.auto.enabled sleep.auto.seconds sleep.background sleep.background_mirror
+    power_on.use_preset preset.delete preset.recall preset.rename preset.save preset.set_mode
+    presets sleep sleep.auto.enabled sleep.auto.seconds sleep.background sleep.background_mirror
     sleep.wake_zoom tracking.mode tracking.profile tracking.speed tracking.target.box
     tracking.target.detected view.delete view.go view.rename view.save views wake zone.area.pan
     zone.area.tilt zone.enabled zone.follow zone.go_return zone.return zone.return_here
@@ -123,8 +126,9 @@ _obsbot4linux() {
   local -a actions=(
     factory_reset gimbal.move gimbal.stop gimbal.turn hand.area_reset hand.go_return
     hand.return_clear hand.return_here power_on.go power_on.set_pose power_on.use_current
-    power_on.use_preset preset.delete preset.recall preset.rename preset.save sleep view.delete
-    view.go view.rename view.save wake zone.go_return zone.return_here zoom.move zoom.stop
+    power_on.use_preset preset.delete preset.recall preset.rename preset.save preset.set_mode
+    sleep view.delete view.go view.rename view.save wake zone.go_return zone.return_here
+    zoom.move zoom.stop
   )
   while (( i < CURRENT )); do
     case ${words[i]} in

@@ -235,6 +235,81 @@ fn a_preset_saved_without_a_name_shows_a_placeholder_only_for_people() {
     assert!(out.contains("name (unnamed)"), "{out}");
 }
 
+/// #105: a preset's tracking mode goes through the generic `do` path, `keep` only for
+/// `preset.set_mode`; a slot without a preset is refused before the camera, and the mode
+/// shows nowhere in the state (the camera cannot report it).
+#[test]
+fn a_preset_mode_is_one_act_and_shows_nowhere() {
+    let d = FakeDaemon::start("preset-mode");
+    let from = d.op_count(A);
+    let (code, _, err) = d.cli(&[
+        "do",
+        "preset.save",
+        "slot=1",
+        "mode=close_up",
+        "--device",
+        "fake-a",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let (code, _, err) = d.cli(&[
+        "do",
+        "preset.set_mode",
+        "slot=1",
+        "mode=keep",
+        "--device",
+        "fake-a",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let params = |v: Value| v.as_object().unwrap().clone();
+    assert_eq!(
+        d.writes_since(A, from),
+        [
+            Op::Act(
+                "preset.save".into(),
+                params(json!({"slot": 1, "mode": "close_up"}))
+            ),
+            Op::Act(
+                "preset.set_mode".into(),
+                params(json!({"slot": 1, "mode": "keep"}))
+            ),
+        ]
+    );
+    let (_, out, _) = d.cli(&["--json", "get", "presets", "--device", "fake-a"]);
+    let presets = parse(&out)["state"]["presets"].clone();
+    assert_eq!(
+        presets
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["slot"] == 1)
+            .and_then(|p| p.as_object())
+            .map(|p| p.keys().cloned().collect::<Vec<_>>()),
+        Some(vec!["name".into(), "pose".into(), "slot".into()]),
+        "{presets}"
+    );
+    let from = d.op_count(A);
+    // `keep` is no mode of a new preset, and slot 2 holds none
+    let (code, _, _) = d.cli(&[
+        "do",
+        "preset.save",
+        "slot=2",
+        "mode=keep",
+        "--device",
+        "fake-a",
+    ]);
+    assert_ne!(code, 0);
+    let (code, _, _) = d.cli(&[
+        "do",
+        "preset.set_mode",
+        "slot=2",
+        "mode=normal",
+        "--device",
+        "fake-a",
+    ]);
+    assert_ne!(code, 0);
+    assert_eq!(d.writes_since(A, from), []);
+}
+
 /// A writer the watch thread and the test share.
 #[derive(Clone, Default)]
 struct Shared(Arc<Mutex<Vec<u8>>>);

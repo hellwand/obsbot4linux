@@ -134,6 +134,13 @@ pub const ENTRIES: &[SendEntry] = &[
         "capture 10; speed: measured 2026-12-03 (#80)",
     ),
     framed(TRACKING, 0x3984, "capture 10; CS-2 capture F (CAM-18)"),
+    framed(
+        TRACKING,
+        0x3d84,
+        "measured 2026-12-04 (#105: lead = slot; no reply; mode bytes static, normal, close_up, \
+         keep); capture 10 (the block); Inferred (read from the firmware, not measured): \
+         upper_body, headless, lower_body, group",
+    ),
     framed(TRACKING, 0x1384, "capture 11"),
     framed(TRACKING, 0x1544, "capture 11"),
     framed(TRACKING, 0x1604, "measured 2026-10-31 (#100)"),

@@ -752,6 +752,34 @@ observed() {
 		return 1
 		;;
 	esac
+	case $action in
+	preset.set_mode)
+		# write-only (#105): the mode shows only once the preset is recalled, as `tracking.mode`
+		# (the caller's `params`, dynamic scope). `keep` leaves the mode the camera had.
+		local slot want had got
+		slot=$(printf '%s\n' "${params[@]}" | sed -n 's/^slot=//p')
+		want=$(printf '%s\n' "${params[@]}" | sed -n 's/^mode=//p')
+		had=$(leaf "$before" tracking.mode | jq -r .)
+		[ "$want" = keep ] && want=$had
+		CHANGED+=(tracking.mode)
+		if ! cli "do" preset.recall "slot=$slot" >/dev/null 2>&1; then
+			OBSERVED="the recall of slot $slot was refused"
+			return 1
+		fi
+		after=$(settled_state tracking) || {
+			OBSERVED="no state"
+			return 1
+		}
+		got=$(leaf "$after" tracking.mode | jq -r .)
+		OBSERVED="recalled slot $slot: tracking.mode $had -> $got (wanted $want)"
+		if [ "$had" = "$want" ]; then
+			OBSERVED+="; it showed $want before: cannot tell"
+			return 1
+		fi
+		[ "$got" = "$want" ] && return 0
+		return 1
+		;;
+	esac
 	# the baseline: steady when neither the pose nor the picture changed in it
 	drift=$(pose_change "${base:-$before}" "$before")
 	bpic=$(frames base before)
@@ -858,6 +886,9 @@ observed() {
 #   hand.area_reset:          a pan range that differs from the current one
 #   view.go, preset.recall,
 #   power_on.go, zone.go_return: the gimbal moved away from the pose the action goes to
+#   preset.set_mode:          `tracking.mode` set to another mode than the row's, so that the
+#                             recall that shows the row's mode changes it (a person mode falls
+#                             back to static within 2-4 s in an empty room: person in view)
 prepare_row() {
 	local action=$1 st value req reqs params far
 	case $action in
@@ -902,6 +933,17 @@ prepare_row() {
 		;;
 	view.go | preset.recall | power_on.go | zone.go_return)
 		move_away "$action"
+		;;
+	preset.set_mode)
+		mapfile -t params < <(params_of "$action")
+		value=$(printf '%s\n' "${params[@]}" | sed -n 's/^mode=//p')
+		st=$(full_state) || return 1
+		[ "$value" != keep ] && [ "$(leaf "$st" tracking.mode | jq -r .)" = "$value" ] || return 0
+		far=static
+		[ "$value" = static ] && far=normal
+		echo "  setup for $action: set tracking.mode=$far"
+		CHANGED+=(tracking.mode)
+		cli set "tracking.mode=$far" >/dev/null 2>&1
 		;;
 	esac
 }
@@ -1083,7 +1125,7 @@ mid_of() {
 # Saves the item an asleep row of an action needs, awake, when the script has none yet.
 ensure_own() {
 	case $1 in
-	preset.rename | preset.delete | preset.recall | power_on.use_preset)
+	preset.rename | preset.delete | preset.recall | preset.set_mode | power_on.use_preset)
 		[ "$PRESET_SAVED" = 1 ] && return 0
 		[ -n "$OWN_PRESET" ] || return 1
 		jq -e '.actions["preset.save"]' <<<"$DESC" >/dev/null || return 1

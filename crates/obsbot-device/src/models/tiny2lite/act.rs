@@ -119,6 +119,7 @@ pub fn check(action: &str, params: &Params, state: &State) -> std::result::Resul
         | "preset.recall"
         | "preset.rename"
         | "preset.delete"
+        | "preset.set_mode"
         | "power_on.use_preset" => {
             let Some(presets) = list(state, "presets") else {
                 return refuse(
@@ -183,6 +184,12 @@ fn str_param<'a>(action: &str, params: &'a Params, name: &str) -> Result<&'a str
         .get(name)
         .and_then(Value::as_str)
         .ok_or_else(|| wrong(action, name))
+}
+
+/// Byte 0 of a preset's actions block for the `mode` parameter (#105).
+fn mode_param(action: &str, params: &Params) -> Result<u8> {
+    presets::preset_mode_byte(str_param(action, params, "mode")?)
+        .ok_or_else(|| wrong(action, "mode"))
 }
 
 /// A pose object `{pan, tilt, zoom}` of a parameter or a list item.
@@ -314,11 +321,15 @@ pub fn act(
         "preset.save" => {
             let slot = u8_param(action, params, "slot")?;
             let name = params.get("name").and_then(Value::as_str);
-            // the name is checked before the first frame (audit: the pose went out first);
-            // the frames take their sequence numbers in the order they are sent
+            // the name and the mode are checked before the first frame (audit: the pose went
+            // out first); the frames take their sequence numbers in the order they are sent
             if let Some(name) = name {
                 built(presets::rename(slot, name, 0))?;
             }
+            let mode = match params.get("mode") {
+                Some(_) => Some(mode_param(action, params)?),
+                None => None,
+            };
             let pose = pose_or_live(link, params, ctx)?;
             let exists =
                 list(state, "presets").is_some_and(|p| item(p, "slot", &json!(slot)).is_some());
@@ -329,13 +340,32 @@ pub fn act(
                 built(presets::create(slot, pose, seq))?
             };
             // without a name no rename frame follows: obsbot4linux makes none up (15.1 row 90)
-            match name {
-                Some(name) => {
-                    let rename = built(presets::rename(slot, name, link.seq()))?;
-                    link.pair(FRAMED, &save, &rename, ctx)?;
-                }
+            let rename = match name {
+                Some(name) => Some(built(presets::rename(slot, name, link.seq()))?),
+                None => None,
+            };
+            // without a mode no actions block follows: the preset keeps the one it has (#105)
+            let actions = match mode {
+                Some(byte) => Some(built(presets::actions(slot, byte, link.seq()))?),
+                None => None,
+            };
+            match rename {
+                Some(rename) => link.pair(FRAMED, &save, &rename, ctx)?,
                 None => send(link, save)?,
             }
+            // FRAME_GAP after the save as after a rename: the vendor app's rename 30 ms after a
+            // create finds the new preset (capture 10), so the preset is there by then
+            if let Some(actions) = actions {
+                sleep(link.timing().frame_gap);
+                send(link, actions)?;
+            }
+        }
+        "preset.set_mode" => {
+            // one frame, no reply from the camera (measured 2026-12-04): `send` waits for none
+            let slot = u8_param(action, params, "slot")?;
+            let byte = mode_param(action, params)?;
+            let f = built(presets::actions(slot, byte, link.seq()))?;
+            send(link, f)?;
         }
         "preset.recall" => {
             let f = built(presets::recall(

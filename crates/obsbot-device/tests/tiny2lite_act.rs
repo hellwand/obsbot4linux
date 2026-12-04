@@ -311,6 +311,102 @@ fn preset_actions() {
     assert_eq!(data[0], 0u32.to_le_bytes());
 }
 
+/// The actions block of capture 10 (seq 363) after the slot, with byte 0 = `x`, as the camera
+/// session of 2026-12-04 sent it.
+fn block(slot: u32, x: u8) -> Vec<u8> {
+    let mut b = slot.to_le_bytes().to_vec();
+    b.push(x);
+    b.extend(
+        hex::decode(
+            "ffffffffffffff80ffffffffffffff00000000ffffffff00ffffffffffffffff00000000000000",
+        )
+        .unwrap(),
+    );
+    b
+}
+
+#[test]
+fn a_preset_mode_is_one_actions_frame_for_its_slot() {
+    // #105, measured 2026-12-04: the lead word is the slot, byte 0 the mode applied on recall
+    for (mode, x) in [
+        ("close_up", 0x02),
+        ("static", 0xff),
+        ("normal", 0x00),
+        ("keep", 0x80),
+    ] {
+        let (result, frames, data) = run(
+            "preset.set_mode",
+            json!({"slot": 0, "mode": mode}),
+            &state(),
+        );
+        assert_eq!(result, None, "write-only: nothing comes back");
+        assert_eq!(frames, [framed(0x3d84)], "{mode}");
+        assert_eq!(data, [block(0, x)], "{mode}");
+    }
+}
+
+#[test]
+fn a_preset_mode_is_refused_for_a_slot_that_holds_no_preset() {
+    // the camera takes a write to a missing preset without a word and keeps nothing: the model
+    // knows the list, so it refuses before any frame
+    let (cam, log) = model(recorded());
+    let refused = cam
+        .check(
+            "preset.set_mode",
+            &params(json!({"slot": 2, "mode": "normal"})),
+            &state(),
+        )
+        .unwrap_err();
+    assert_eq!(
+        (refused.code, refused.path.as_deref()),
+        (ErrorCode::Conflict, Some("slot"))
+    );
+    let mut unread = state();
+    unread.unread.push("presets".into());
+    let refused = cam
+        .check(
+            "preset.set_mode",
+            &params(json!({"slot": 0, "mode": "normal"})),
+            &unread,
+        )
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    assert!(commands(&log).is_empty());
+}
+
+#[test]
+fn a_save_with_a_mode_writes_the_mode_last_and_one_without_writes_none() {
+    // the save (and the name) first, then the actions block for the same slot (#105)
+    let pose = json!({"pan": 10, "tilt": 5, "zoom": 1.5});
+    let (_, frames, data) = run(
+        "preset.save",
+        json!({"slot": 0, "name": "Desk", "pose": pose, "mode": "close_up"}),
+        &state(),
+    );
+    assert_eq!(frames, [framed(0x3e04), framed(0x3a84), framed(0x3d84)]);
+    assert_eq!(data[2], block(0, 0x02));
+    let (_, frames, data) = run(
+        "preset.save",
+        json!({"slot": 1, "pose": pose, "mode": "static"}),
+        &state(),
+    );
+    assert_eq!(frames, [framed(0x3944), framed(0x3d84)]);
+    assert_eq!(data[1], block(1, 0xff));
+    // without `mode` the preset keeps whatever it carries: no 0x3d84
+    let (_, frames, _) = run("preset.save", json!({"slot": 1, "pose": pose}), &state());
+    assert_eq!(frames, [framed(0x3944)]);
+}
+
+#[test]
+fn a_save_does_not_take_keep() {
+    // `keep` is a mode of an existing preset only: a new preset has no mode to keep
+    let (cam, _) = model(recorded());
+    let d = cam.description();
+    let values = |a: &str| d.actions[a].params["mode"].values.clone();
+    assert!(!values("preset.save").contains(&"keep".to_string()));
+    assert!(values("preset.set_mode").contains(&"keep".to_string()));
+}
+
 #[test]
 fn a_view_is_saved_under_the_lowest_free_id_and_named() {
     let (result, frames, data) = run("view.save", json!({"name": "Door"}), &state());

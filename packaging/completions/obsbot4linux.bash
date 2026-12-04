@@ -30,6 +30,8 @@ _obsbot4linux_values() {
         'led.blink') REPLY='false off on true' ;;
         'power_on.mode') REPLY='close_up group hand headless lower_body normal static upper_body' ;;
         'power_on.start.mode') REPLY='normal unset' ;;
+        'preset.save mode') REPLY='close_up group headless lower_body normal static upper_body' ;;
+        'preset.set_mode mode') REPLY='close_up group headless keep lower_body normal static upper_body' ;;
         'sleep.auto.enabled') REPLY='false off on true' ;;
         'sleep.background') REPLY='black image' ;;
         'sleep.background_mirror') REPLY='false off on true' ;;
@@ -54,7 +56,8 @@ _obsbot4linux_params() {
         'preset.delete') REPLY='slot=' ;;
         'preset.recall') REPLY='slot= speed=' ;;
         'preset.rename') REPLY='name= slot=' ;;
-        'preset.save') REPLY='name= pose= slot=' ;;
+        'preset.save') REPLY='mode= name= pose= slot=' ;;
+        'preset.set_mode') REPLY='mode= slot=' ;;
         'view.delete') REPLY='id=' ;;
         'view.go') REPLY='id=' ;;
         'view.rename') REPLY='id= name=' ;;
@@ -96,8 +99,8 @@ _obsbot4linux_describe_names='
     image.sharpness image.white_balance.auto image.white_balance.temperature led.blink
     led.brightness on_air.active on_air.apps power_on.go power_on.mode power_on.set_pose
     power_on.start.mode power_on.start.pose power_on.start.source power_on.use_current
-    power_on.use_preset preset.delete preset.recall preset.rename preset.save presets sleep
-    sleep.auto.enabled sleep.auto.seconds sleep.background sleep.background_mirror
+    power_on.use_preset preset.delete preset.recall preset.rename preset.save preset.set_mode
+    presets sleep sleep.auto.enabled sleep.auto.seconds sleep.background sleep.background_mirror
     sleep.wake_zoom tracking.mode tracking.profile tracking.speed tracking.target.box
     tracking.target.detected view.delete view.go view.rename view.save views wake zone.area.pan
     zone.area.tilt zone.enabled zone.follow zone.go_return zone.return zone.return_here
@@ -122,8 +125,9 @@ _obsbot4linux_set_paths='
 _obsbot4linux_actions='
     factory_reset gimbal.move gimbal.stop gimbal.turn hand.area_reset hand.go_return
     hand.return_clear hand.return_here power_on.go power_on.set_pose power_on.use_current
-    power_on.use_preset preset.delete preset.recall preset.rename preset.save sleep view.delete
-    view.go view.rename view.save wake zone.go_return zone.return_here zoom.move zoom.stop
+    power_on.use_preset preset.delete preset.recall preset.rename preset.save preset.set_mode
+    sleep view.delete view.go view.rename view.save wake zone.go_return zone.return_here
+    zoom.move zoom.stop
 '
 
 # Completes the value after `=` in $1 from the words in $2.
