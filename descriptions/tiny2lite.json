@@ -1532,7 +1532,7 @@
           "label": "Tracking mode applied on recall (cannot be read back)",
           "readonly": false,
           "nullable": false,
-          "readback": true,
+          "readback": false,
           "no_effect": false,
           "values": [
             "static",
@@ -1616,7 +1616,7 @@
           "label": "Tracking mode applied on recall (cannot be read back)",
           "readonly": false,
           "nullable": false,
-          "readback": true,
+          "readback": false,
           "no_effect": false,
           "values": [
             "static",

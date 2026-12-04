@@ -776,6 +776,17 @@ observed() {
 			OBSERVED+="; it showed $want before: cannot tell"
 			return 1
 		fi
+		# had and want differ, so one is a person mode (the set-up's or the row's). A person
+		# mode falls back to static within 2-4 s with nobody in view, which gives `static` on
+		# its own: without a person in the picture before and after the recall the result
+		# proves nothing, so the row is left to the person's answer
+		local seen_before seen_after
+		seen_before=$(leaf "$before" tracking.target.detected | jq -r '. // false')
+		seen_after=$(leaf "$after" tracking.target.detected | jq -r '. // false')
+		if [ "$seen_before" != true ] || [ "$seen_after" != true ]; then
+			OBSERVED+="; no person in view (tracking.target.detected before: $seen_before, after: $seen_after): a person mode falls back to static, cannot tell"
+			return 1
+		fi
 		[ "$got" = "$want" ] && return 0
 		return 1
 		;;
@@ -888,7 +899,9 @@ observed() {
 #   power_on.go, zone.go_return: the gimbal moved away from the pose the action goes to
 #   preset.set_mode:          `tracking.mode` set to another mode than the row's, so that the
 #                             recall that shows the row's mode changes it (a person mode falls
-#                             back to static within 2-4 s in an empty room: person in view)
+#                             back to static within 2-4 s in an empty room: with --observe the row
+#                             passes only while `tracking.target.detected` is true before and
+#                             after the recall, else it is asked)
 prepare_row() {
 	local action=$1 st value req reqs params far
 	case $action in

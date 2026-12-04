@@ -816,6 +816,82 @@ fn the_zoom_a_move_changed_is_put_back_although_the_state_does_not_show_it_yet()
     );
 }
 
+/// A preset's tracking mode is write-only (#105): its row recalls the preset and reads
+/// `tracking.mode`. A person mode falls back to static within seconds with nobody in view, which
+/// gives `static` on its own, so without a person in the picture a changed mode proves nothing:
+/// the row is asked, not passed on the observation. The command line is wrapped to behave as a
+/// camera that applies the recorded mode on recall (the fake keeps none).
+#[test]
+fn an_observed_preset_mode_passes_only_with_a_person_in_view() {
+    let wrapper = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("check-model-mode-cli.sh");
+    let recorded = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("check-model-mode.recorded");
+    std::fs::write(
+        &wrapper,
+        format!(
+            r#"#!/bin/bash
+real={real}
+rec={rec}
+for a in "$@"; do
+	case $a in mode=*) mode=${{a#mode=}} ;; esac
+done
+if [[ " $* " == *" preset.set_mode "* ]]; then echo "$mode" >"$rec"; fi
+"$real" "$@"
+code=$?
+if [[ " $* " == *" preset.recall "* && -s $rec && $code = 0 ]]; then
+	m=$(cat "$rec")
+	[ "$m" = keep ] || "$real" set --json --device "$4" "tracking.mode=$m" >/dev/null
+fi
+exit $code
+"#,
+            real = env!("CARGO_BIN_EXE_obsbot4linux"),
+            rec = recorded.display(),
+        ),
+    )
+    .unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let mut results = Vec::new();
+    for person in [true, false] {
+        let name = format!("mode-{person}");
+        let d = Daemon::start(&name);
+        d.bus
+            .store(A, "tracking.target.detected", json!(person))
+            .unwrap();
+        let _ = std::fs::remove_file(&recorded);
+        let file = results_file(&name);
+        let out = d
+            .command(
+                &file,
+                &wrapper,
+                &["--device", "fake-a", "--observe", "state"],
+            )
+            .env("CHECK_MODEL_TTY", answers(&name, &"n\n".repeat(400)))
+            .env("CHECK_MODEL_SETTLE", "3")
+            .env("CHECK_MODEL_QUIET", "1")
+            .env("CHECK_MODEL_BASELINE", "0.1")
+            .output()
+            .unwrap();
+        let row = rows(&file)
+            .into_iter()
+            .find(|r| r.kind == "action" && r.path == "preset.set_mode")
+            .unwrap_or_else(|| panic!("no preset.set_mode row: {}", report(&out)));
+        results.push((row, String::from_utf8_lossy(&out.stdout).into_owned()));
+    }
+    let (with, with_out) = &results[0];
+    assert!(
+        with.result.starts_with("pass (observed: recalled slot "),
+        "{with:#?}\n{with_out}"
+    );
+    let (without, without_out) = &results[1];
+    assert_eq!(without.result, "fail (not confirmed)", "{without_out}");
+    assert!(
+        without_out.contains("no person in view"),
+        "the output says why: {without_out}"
+    );
+}
+
 #[test]
 fn without_device_it_is_a_usage_error() {
     let out = Command::new("bash")

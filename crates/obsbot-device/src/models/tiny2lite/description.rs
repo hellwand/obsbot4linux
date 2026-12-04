@@ -101,6 +101,7 @@ fn preset_mode(with_keep: bool) -> Setting {
         "Tracking mode applied on recall (cannot be read back)",
         &modes,
     )
+    .no_readback()
 }
 
 /// The Tiny 2 Lite's settings (4.3), actions (4.4) and limits.
@@ -855,6 +856,16 @@ mod tests {
             ACTIONS
         );
         assert_eq!(d.limits.get("presets"), Some(&3));
+    }
+
+    /// #105: the camera cannot report a preset's tracking mode, so the description must not
+    /// promise a readback (a client would otherwise wait for one to settle).
+    #[test]
+    fn a_preset_tracking_mode_param_has_no_readback() {
+        let d = description();
+        for action in ["preset.save", "preset.set_mode"] {
+            assert!(!d.actions[action].params["mode"].readback, "{action}");
+        }
     }
 
     #[test]
