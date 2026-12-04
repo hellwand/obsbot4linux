@@ -40,7 +40,7 @@ env:
 jobs:
   # The version without "v": from the tag, on a pull request from Cargo.toml.
   version:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       ver: ${{ steps.ver.outputs.ver }}
@@ -64,7 +64,7 @@ jobs:
   # before its tag exists. The job itself must not be skipped: GitHub then skips every job that
   # depends on it, directly or not.
   verify:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -112,7 +112,7 @@ jobs:
   test:
     needs: verify
     if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -139,18 +139,42 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-22.04
+          - runner: ubuntu-26.04
             arch: x86_64
-          - runner: ubuntu-22.04-arm
+          - runner: ubuntu-26.04-arm
             arch: aarch64
     runs-on: ${{ matrix.runner }}
+    # The binaries are built on Ubuntu 22.04 (glibc 2.35), not on the runner: the runner's glibc
+    # is the floor of what it builds, and the README names glibc 2.34. Image pinned by digest.
+    container: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
     timeout-minutes: 30
+    env:
+      DEBIAN_FRONTEND: noninteractive
     steps:
+      - name: Install the build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install rustup
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+            sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
       - run: cargo build --release --locked
+      # The floor the README names (the contents job checks the packages again).
+      - name: The binaries keep the glibc floor
+        run: |
+          for name in obsbot4linux obsbot4linuxd obsbot4linux-v4l2map; do
+            glibc=$(readelf --dyn-syms -W "target/release/$name" | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -Vu | tail -n1)
+            echo "$name: needs $glibc"
+            [ "$(printf '%s\nGLIBC_2.34\n' "$glibc" | sort -V | tail -n1)" = GLIBC_2.34 ] || {
+              echo "::error::$name needs $glibc, the README names glibc 2.34"; exit 1
+            }
+          done
       - name: Build tarball
         env:
           ARCH: ${{ matrix.arch }}
@@ -187,10 +211,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-22.04
+          - runner: ubuntu-26.04
             arch: x86_64
             deb: amd64
-          - runner: ubuntu-22.04-arm
+          - runner: ubuntu-26.04-arm
             arch: aarch64
             deb: arm64
     runs-on: ${{ matrix.runner }}
@@ -228,9 +252,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-22.04
+          - runner: ubuntu-26.04
             arch: x86_64
-          - runner: ubuntu-22.04-arm
+          - runner: ubuntu-26.04-arm
             arch: aarch64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -269,11 +293,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-22.04
+          - runner: ubuntu-26.04
             arch: x86_64
             # Arch Linux, daily image, pinned by digest
             arch_image: archlinux/archlinux@sha256:e7bf114051509ad3685782e27382fddf9d05f30777b8b882ff1a139aa337ad74
-          - runner: ubuntu-22.04-arm
+          - runner: ubuntu-26.04-arm
             arch: aarch64
             # Arch Linux ARM (menci/archlinuxarm, daily multi-arch), pinned by digest
             arch_image: menci/archlinuxarm@sha256:2d237f42097a1406ac2a56d3427989a1384cf7ff36a35250f10a427e419e97ad
@@ -298,7 +322,7 @@ jobs:
   # a change to what a package holds shows up in review. A release needs it too.
   contents:
     needs: [version, binary, deb, rpm, arch]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -386,7 +410,7 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/')
     needs: [binary, deb, rpm, arch, contents]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: write

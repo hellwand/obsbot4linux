@@ -20,7 +20,7 @@ jobs:
   # Docs-only changes (Markdown, LICENSE, docs/) skip fmt, clippy and test, except the docs a
   # test reads: docs/field-ledger.md (the evidence test) and docs/protocol-2.md (its transcripts).
   changes:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
@@ -53,7 +53,7 @@ jobs:
   fmt:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,7 +64,7 @@ jobs:
   clippy:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,7 +75,7 @@ jobs:
   test:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,7 +92,7 @@ jobs:
   msrv:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,11 +105,11 @@ jobs:
           rustup toolchain install "$msrv" --profile minimal --no-self-update
           cargo "+$msrv" test --workspace --locked
 
-  # `udevadm verify` exists since systemd 250 (ubuntu-22.04 has 249), hence the newer runner.
+  # `udevadm verify` exists since systemd 250 (ubuntu-22.04 has 249; ubuntu-26.04 has a newer one).
   udev:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,7 +120,7 @@ jobs:
   # Always runs (it is cheap, and a docs-only change can edit CHANGELOG.md), so a release commit
   # with a missing or empty section cannot reach main and fail only at the tag.
   changelog:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -135,7 +135,7 @@ jobs:
   required:
     if: always()
     needs: [changes, fmt, clippy, test, msrv, udev, changelog]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     env:
       CHANGES: ${{ needs.changes.result }}
       CODE: ${{ needs.changes.outputs.code }}
