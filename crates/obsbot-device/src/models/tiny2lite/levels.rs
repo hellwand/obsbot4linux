@@ -396,7 +396,7 @@ pub const LEVELS: &[Row] = &[
     row(
         "do:preset.set_mode",
         Level::Measured,
-        "measured 2026-12-04 (#105: static, normal, close_up and keep on recall; no reply); upper_body, headless, lower_body, group: inferred from the firmware, not measured",
+        "measured 2026-12-04 (#105: static, normal, close_up and keep on recall; no reply); RC live check 2026-12-04 (upper_body, headless, lower_body, group applied on recall)",
     ),
     row("do:view.save", Level::Captured, "capture 11"),
     row("do:view.go", Level::Measured, "measured 2026-10-31 (#100)"),

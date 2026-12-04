@@ -166,8 +166,9 @@ pub fn delete(slot: u8, seq: u16) -> Result<[u8; FRAME_SIZE]> {
 
 /// The tracking modes a preset can apply when it is recalled (#105), with byte 0 of the
 /// preset's actions block. Measured on the camera (2026-12-04): `static` 0xff, `normal` 0x00,
-/// `close_up` 0x02 and `keep` 0x80 (the recall leaves the mode as it is). Inferred from the
-/// firmware, not measured: `upper_body` 0x01, `headless` 0x03, `lower_body` 0x04, `group` 0x09.
+/// `close_up` 0x02 and `keep` 0x80 (the recall leaves the mode as it is). RC live check
+/// 2026-12-04, each applied on recall: `upper_body` 0x01, `headless` 0x03, `lower_body` 0x04,
+/// `group` 0x09.
 /// Hand tracking (0x07 and 0x08) is left out: two values whose difference is not known.
 pub const PRESET_MODES: [(&str, u8); 8] = [
     ("static", 0xff),
@@ -735,15 +736,15 @@ mod tests {
     }
 
     #[test]
-    fn the_inferred_modes_have_the_firmwares_bytes() {
-        // read from the work-mode table of firmware 6.2.8.1, not measured on the camera
-        let inferred = [
+    fn the_rc_checked_modes_have_their_bytes() {
+        // each applied on recall in the RC live check 2026-12-04
+        let checked = [
             ("upper_body", 0x01),
             ("headless", 0x03),
             ("lower_body", 0x04),
             ("group", 0x09),
         ];
-        for (name, byte) in inferred {
+        for (name, byte) in checked {
             assert_eq!(preset_mode_byte(name), Some(byte), "{name}");
         }
         // hand tracking has two bytes (0x07, 0x08) whose difference is not known: not offered
