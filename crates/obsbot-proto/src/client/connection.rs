@@ -92,6 +92,28 @@ impl ReadHalf {
         }
     }
 
+    /// Whether the daemon has ended the connection, without waiting: a read that does not
+    /// block. Data that has arrived stays buffered for the next [`line`](Self::line); an
+    /// error other than "nothing to read yet" counts as ended.
+    pub(crate) fn closed(&mut self) -> bool {
+        if self.reader.get_ref().set_nonblocking(true).is_err() {
+            return true;
+        }
+        let ended = loop {
+            match self.reader.fill_buf() {
+                Ok(data) => break data.is_empty(),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) if e.kind() == ErrorKind::WouldBlock => break false,
+                Err(_) => break true,
+            }
+        };
+        // Blocking again: the read timeout of `line` applies to a blocking socket only.
+        if self.reader.get_ref().set_nonblocking(false).is_err() {
+            return true;
+        }
+        ended
+    }
+
     /// A second handle on the socket, to shut it down from another thread.
     pub(crate) fn stream(&self) -> Result<UnixStream, ClientError> {
         self.reader
@@ -155,6 +177,12 @@ impl Connection {
     /// connection is [`ClientError::Disconnected`].
     pub fn read_line(&mut self, wait: Option<Duration>) -> Result<String, ClientError> {
         self.r.line(wait.map(|w| Instant::now() + w))
+    }
+
+    /// Whether the daemon has ended the connection; does not wait. See
+    /// [`Client::closed`](crate::client::Client::closed).
+    pub(crate) fn closed(&mut self) -> bool {
+        self.r.closed()
     }
 
     /// Sends `hello` and reads its reply within the reply timeout. A reply that is not a

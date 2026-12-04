@@ -274,3 +274,114 @@ fn the_script_catches_an_extra_request() {
     let err = server.finish().unwrap_err();
     assert!(err.contains("one line more"), "{err}");
 }
+
+/// M5 section 6: `lease` sends the path and returns once the daemon answers `{}`. While the
+/// daemon keeps the connection, `closed()` says so without waiting; the script holds the
+/// connection open after its last line until the client closes it.
+#[test]
+fn a_lease_is_one_request_and_an_open_connection_is_not_closed() {
+    let server = ScriptServer::start(
+        &socket("lease"),
+        &script(&[
+            HELLO,
+            HELLO_OK,
+            r#"> {"id":2,"lease":{"path":"3-2.1"}}"#,
+            r#"< {"id":2,"ok":{}}"#,
+        ]),
+    );
+    let mut c = Client::connect_to(server.path(), Hello::new("test 1.0")).unwrap();
+    assert!(!c.closed(), "open before the lease");
+    c.lease("3-2.1").unwrap();
+    assert!(!c.closed(), "open while the lease is held");
+    drop(c);
+    assert_eq!(server.finish().unwrap().len(), 2);
+}
+
+/// M5 section 4.1: a path another connection holds is `busy`, naming the holder; a second
+/// lease on the same connection and a daemon older than 1.3.0 are `invalid`. Each comes back
+/// as the daemon's error body, so the updater can tell them apart.
+#[test]
+fn a_refused_lease_carries_the_daemons_error() {
+    let server = ScriptServer::start(
+        &socket("lease-refused"),
+        &script(&[
+            HELLO,
+            HELLO_OK,
+            r#"> {"id":2,"lease":{"path":"3-2.1"}}"#,
+            r#"< {"id":2,"error":{"code":"busy","message":"3-2.1 is leased by obsbot4linux-updater 1.0"}}"#,
+            r#"> {"id":3,"lease":{"path":"3-2.4"}}"#,
+            r#"< {"id":3,"error":{"code":"invalid","message":"the request has no verb"}}"#,
+            r#"> {"id":4,"lease":{"path":"3-2.4"}}"#,
+            r#"< {"id":4,"ok":{"rev":1}}"#,
+        ]),
+    );
+    let mut c = Client::connect_to(server.path(), Hello::new("test 1.0")).unwrap();
+    match c.lease("3-2.1") {
+        Err(ClientError::Refused(body)) => {
+            assert_eq!(body.code, ErrorCode::Busy);
+            assert!(
+                body.message.contains("obsbot4linux-updater 1.0"),
+                "{body:?}"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    match c.lease("3-2.4") {
+        Err(ClientError::Refused(body)) => assert_eq!(body.code, ErrorCode::Invalid),
+        other => panic!("{other:?}"),
+    }
+    // A reply of another shape is not taken as a granted lease.
+    let got = c.lease("3-2.4");
+    assert!(matches!(got, Err(ClientError::Malformed(_))), "{got:?}");
+    drop(c);
+    server.finish().unwrap();
+}
+
+/// M5 section 6: when the daemon ends the connection (a restart, a shutdown), `closed()`
+/// reports it at once; the updater stops before the trigger on it.
+#[test]
+fn closed_reports_a_connection_the_daemon_ended() {
+    let server = ScriptServer::start(
+        &socket("lease-closed"),
+        &script(&[
+            HELLO,
+            HELLO_OK,
+            r#"> {"id":2,"lease":{"path":"3-2.1"}}"#,
+            r#"< {"id":2,"ok":{}}"#,
+            "!close",
+        ]),
+    );
+    let mut c = Client::connect_to(server.path(), Hello::new("test 1.0")).unwrap();
+    c.lease("3-2.1").unwrap();
+    // The script thread has ended and dropped its end of the connection.
+    server.finish().unwrap();
+    assert!(c.closed());
+    assert!(c.closed(), "stays closed");
+}
+
+/// `closed()` does not consume what the daemon sent: a line that arrived unasked is still
+/// read by the next call.
+#[test]
+fn closed_leaves_an_arrived_line_for_the_next_call() {
+    let server = ScriptServer::start(
+        &socket("lease-pending"),
+        &script(&[
+            HELLO,
+            HELLO_OK,
+            r#"< {"id":null,"error":{"code":"invalid","message":"a line without an id"}}"#,
+            r#"> {"id":2,"device":"sn:EXAMPLE0000001","get":null}"#,
+        ]),
+    );
+    let mut c = Client::connect_to(server.path(), Hello::new("test 1.0")).unwrap();
+    // Let the unasked line arrive; closed() must neither report an end nor take the line.
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!c.closed());
+    c.set_reply_timeout(Duration::from_secs(2));
+    // A reply without an id is taken as the reply of the request in flight.
+    match c.get("sn:EXAMPLE0000001", None) {
+        Err(ClientError::Refused(body)) => assert_eq!(body.message, "a line without an id"),
+        other => panic!("{other:?}"),
+    }
+    drop(c);
+    server.finish().unwrap();
+}

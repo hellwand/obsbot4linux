@@ -111,6 +111,32 @@ impl Client {
         }
     }
 
+    /// `lease`: exclusive use of the device at the USB path `path` (`usb.path`, `"3-2.1"`)
+    /// for as long as this connection lasts (M5). The daemon replies once it has let go of
+    /// the device, within its 15 s request deadline. A path that is not a USB path is
+    /// refused `invalid` by the daemon; a path another connection holds is `busy`, the
+    /// holder named in the message; a second lease on this connection is `invalid`. A
+    /// daemon older than 1.3.0 refuses the verb with `invalid`. There is no release: the
+    /// lease ends when the connection does.
+    pub fn lease(&mut self, path: &str) -> Result<(), ClientError> {
+        let verb = Verb::Lease {
+            path: path.to_string(),
+        };
+        match self.call(verb)? {
+            OkBody::Empty(_) => Ok(()),
+            _ => Err(ClientError::Malformed(
+                "the reply to lease is not an empty object".into(),
+            )),
+        }
+    }
+
+    /// Whether the daemon has ended this connection, and with it any lease it held. Does not
+    /// wait: a read that does not block. A `subscribe: false` connection receives nothing
+    /// unasked, so the end of the stream is the only thing such a read can find.
+    pub fn closed(&mut self) -> bool {
+        self.conn.closed()
+    }
+
     /// Sends one request and waits for its reply. Events are skipped; a reply without an id
     /// (an error the daemon could not tie to a request) is taken as this request's.
     fn call(&mut self, verb: Verb) -> Result<OkBody, ClientError> {

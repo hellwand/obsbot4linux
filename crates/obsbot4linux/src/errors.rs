@@ -153,7 +153,8 @@ impl CliError {
 }
 
 /// One device as human output lists it: shortened id, name, model, and the support level
-/// when it is not `tested` (spec 8.6), and `unavailable` while it is unplugged.
+/// when it is not `tested` (spec 8.6), and `unavailable` while it is unplugged, or
+/// `leased by <client>` in its place while a lease holds it (M5).
 pub fn device_line(d: &Device) -> String {
     let mut line = format!("{}  {}  {}", short_id(&d.id), d.name, d.model);
     match &d.support {
@@ -162,7 +163,9 @@ pub fn device_line(d: &Device) -> String {
         Support::Unsupported => line.push_str("  unsupported"),
         other => line.push_str(&format!("  {}", support_name(other))),
     }
-    if !d.available {
+    if let Some(holder) = &d.leased_by {
+        line.push_str(&format!("  leased by {holder}"));
+    } else if !d.available {
         line.push_str("  unavailable");
     }
     escape(&line).into_owned()
@@ -265,6 +268,36 @@ mod tests {
         assert_eq!(
             e.human(),
             "obsbot4linux: the camera did not answer\n  applied: exposure.mode\n  failed: exposure.time\n"
+        );
+    }
+
+    /// M5 section 6: a leased device names its holder in place of `unavailable`; the holder
+    /// is the `client` string of another program's `hello`, so it is escaped like the rest.
+    #[test]
+    fn a_leased_device_names_its_holder_instead_of_unavailable() {
+        let mut d: Device = serde_json::from_value(json!({
+            "id": "sn:EXAMPLE0000001", "name": "Example Camera 0001", "model": "example",
+            "support": "tested", "serial": "EXAMPLE0000001", "firmware": "1.2.3.4",
+            "video_node": null, "available": false,
+            "usb": {"vendor": "3564", "product": "fa01", "product_name": null,
+                    "bcd_device": "0100", "path": "3-2.1", "serial_present": false,
+                    "interfaces": [], "extension_units": []},
+            "settings": {}, "actions": {}, "limits": {}
+        }))
+        .unwrap();
+        assert_eq!(
+            device_line(&d),
+            "…0001  Example Camera 0001  example  unavailable"
+        );
+        d.leased_by = Some("obsbot4linux-updater 1.0".into());
+        assert_eq!(
+            device_line(&d),
+            "…0001  Example Camera 0001  example  leased by obsbot4linux-updater 1.0"
+        );
+        d.leased_by = Some("evil\u{1b}[2J".into());
+        assert_eq!(
+            device_line(&d),
+            "…0001  Example Camera 0001  example  leased by evil\\x1b[2J"
         );
     }
 
