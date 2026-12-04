@@ -39,8 +39,11 @@ pub struct Registry {
     spawn: Spawner,
     known: Vec<Known>,
     next: PlugId,
-    workers: Vec<(PlugId, JoinHandle<()>)>,
-    /// The plugs ended for a lease that is not ready yet, with the leased path (M5 5).
+    /// The running workers, each with the USB path of its enumeration.
+    workers: Vec<(PlugId, String, JoinHandle<()>)>,
+    /// The plugs ended for a lease, with the leased path (M5 5), kept until their worker has
+    /// finished, whether or not the lease still exists: nothing at such a path is plugged
+    /// before, so a device never has two workers.
     ending: Vec<(String, PlugId)>,
 }
 
@@ -60,12 +63,13 @@ impl Registry {
 
     /// Applies the leases (M5 5) and returns their paths. For a lease that is not ready, every
     /// known supported enumeration at its path is forgotten: its entry goes to the lease, then
-    /// its queue is ended. Once none of their workers runs any more, the lease is ready and its
-    /// reader replies. An unsupported enumeration at the path stays as it is.
+    /// its queue is ended. Once no worker at the path runs any more (also one of an
+    /// enumeration unplugged just before), the lease is ready and its reader replies. An
+    /// unsupported enumeration at the path stays as it is.
     pub fn leases(&mut self) -> BTreeSet<String> {
         let leases = self.table.leases();
         let paths: BTreeSet<String> = leases.iter().map(|(p, _, _)| p.clone()).collect();
-        self.ending.retain(|(p, _)| paths.contains(p));
+        self.prune();
         for (path, serial, ready) in leases {
             if ready {
                 continue;
@@ -83,17 +87,22 @@ impl Registry {
                     i += 1;
                 }
             }
-            self.workers.retain(|(_, h)| !h.is_finished());
-            let running = self
-                .ending
-                .iter()
-                .any(|(p, plug)| *p == path && self.workers.iter().any(|(w, _)| w == plug));
-            if !running {
-                self.ending.retain(|(p, _)| *p != path);
+            self.prune();
+            // Every known supported enumeration at the path was forgotten above and none is
+            // plugged there while leased, so each worker at the path is one that ends.
+            if !self.workers.iter().any(|(_, p, _)| *p == path) {
                 self.table.lease_ready(&path, serial);
             }
         }
         paths
+    }
+
+    /// Forgets the finished workers, and the ended plugs whose worker has finished.
+    fn prune(&mut self) {
+        self.workers.retain(|(_, _, h)| !h.is_finished());
+        let workers = &self.workers;
+        self.ending
+            .retain(|(_, plug)| workers.iter().any(|(w, _, _)| w == plug));
     }
 
     /// One enumeration pass; returns the plugs of the supported devices it added. With
@@ -101,8 +110,10 @@ impl Registry {
     /// starts.
     pub fn scan(&mut self, startup: bool) -> Vec<PlugId> {
         // M5 5: nothing at a leased path is plugged, unplugged, read or identified, whatever
-        // device number comes and goes there.
-        let leased = self.leases();
+        // device number comes and goes there. Nor is anything at a path whose ended worker
+        // still runs after its lease is gone, e.g. timed out (one worker per device).
+        let mut leased = self.leases();
+        leased.extend(self.ending.iter().map(|(p, _)| p.clone()));
         let found: Vec<_> = self
             .bus
             .scan()
@@ -166,7 +177,7 @@ impl Registry {
                 timing: self.timing,
             };
             match (self.spawn)(plugged) {
-                Ok(h) => self.workers.push((plug, h)),
+                Ok(h) => self.workers.push((plug, path, h)),
                 Err(e) => {
                     eprintln!("obsbot4linuxd: cannot start the worker of {path}: {e}");
                     self.table.unplug(plug);
@@ -201,7 +212,7 @@ impl Registry {
                 std::thread::sleep(left.min(STEP));
             }
             self.scan(false);
-            self.workers.retain(|(_, h)| !h.is_finished());
+            self.workers.retain(|(_, _, h)| !h.is_finished());
         }
         for k in &self.known {
             if let Some(q) = &k.queue {
@@ -209,10 +220,10 @@ impl Registry {
             }
         }
         let limit = Instant::now() + self.timing.request_deadline + Duration::from_secs(1);
-        while Instant::now() < limit && self.workers.iter().any(|(_, h)| !h.is_finished()) {
+        while Instant::now() < limit && self.workers.iter().any(|(_, _, h)| !h.is_finished()) {
             std::thread::sleep(JOIN_POLL);
         }
-        for (_, h) in self.workers {
+        for (_, _, h) in self.workers {
             if h.is_finished() {
                 let _ = h.join();
             }
@@ -224,6 +235,7 @@ impl Registry {
 mod tests {
     use super::*;
     use obsbot_device::models::fake::{FakeBus, KEYS};
+    use obsbot_proto::ErrorCode;
     use std::sync::Mutex;
     use std::time::Duration;
 
@@ -307,10 +319,11 @@ mod tests {
     /// the lease and its queue is ended, the lease is ready only once its worker has finished,
     /// and nothing at the path is plugged while it is leased. After the lease the device at
     /// the path is a new plug-in.
-    #[test]
-    fn a_lease_ends_the_worker_at_its_path_and_waits_for_it() {
-        let bus = Arc::new(FakeBus::new(&KEYS).unwrap());
-        let table = Arc::new(Table::new("t"));
+    /// A registry whose first worker (fake-a's, plug 1) ends only once the sender is used.
+    fn held(
+        bus: Arc<FakeBus>,
+        table: Arc<Table>,
+    ) -> (Registry, Started, std::sync::mpsc::Sender<()>) {
         let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
         let release_rx = Arc::new(Mutex::new(release_rx));
         let started: Started = Arc::new(Mutex::new(Vec::new()));
@@ -320,7 +333,6 @@ mod tests {
             let rx = release_rx.clone();
             let first = p.plug == 1;
             Ok(std::thread::spawn(move || {
-                // fake-a's worker ends only when the test lets it.
                 if first {
                     let _ = rx.lock().unwrap().recv();
                 }
@@ -330,7 +342,27 @@ mod tests {
             scan: Duration::from_millis(100),
             ..crate::Timing::SPEC
         };
-        let mut reg = Registry::new(bus.clone(), table.clone(), timing, spawn);
+        (
+            Registry::new(bus, table, timing, spawn),
+            started,
+            release_tx,
+        )
+    }
+
+    /// Calls `leases` until the lease call `lease` has returned, at most 5 s.
+    fn until_answered<T>(reg: &mut Registry, lease: &std::thread::JoinHandle<T>) {
+        let until = Instant::now() + Duration::from_secs(5);
+        while !lease.is_finished() && Instant::now() < until {
+            reg.leases();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn a_lease_ends_the_worker_at_its_path_and_waits_for_it() {
+        let bus = Arc::new(FakeBus::new(&KEYS).unwrap());
+        let table = Arc::new(Table::new("t"));
+        let (mut reg, started, release_tx) = held(bus.clone(), table.clone());
         reg.scan(true);
         let a = started.lock().unwrap()[0].1.clone();
 
@@ -352,11 +384,7 @@ mod tests {
         reg.leases();
         assert!(!lease.is_finished(), "no reply while the worker still runs");
         release_tx.send(()).unwrap();
-        let until = Instant::now() + Duration::from_secs(5);
-        while !lease.is_finished() && Instant::now() < until {
-            reg.leases();
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        until_answered(&mut reg, &lease);
         assert_eq!(lease.join().unwrap(), Ok(()));
 
         bus.unplug("sn:FAKEA0000001").unwrap();
@@ -372,5 +400,80 @@ mod tests {
             [],
             "the unsupported device never gets anything"
         );
+    }
+
+    /// Review of #409: when a lease times out because the worker at its path hangs in a camera
+    /// operation, nothing at the path is plugged until that worker has finished, so the device
+    /// never has two workers.
+    #[test]
+    fn after_a_timed_out_lease_the_path_waits_for_the_hung_worker() {
+        let bus = Arc::new(FakeBus::new(&KEYS).unwrap());
+        let table = Arc::new(Table::new("t"));
+        let (mut reg, started, release_tx) = held(bus.clone(), table.clone());
+        reg.scan(true);
+
+        let t = table.clone();
+        let lease = std::thread::spawn(move || {
+            t.lease(
+                7,
+                "updater 1.0",
+                "9-1",
+                Instant::now() + Duration::from_millis(200),
+            )
+        });
+        until_answered(&mut reg, &lease);
+        assert_eq!(lease.join().unwrap().unwrap_err().0, ErrorCode::Camera);
+        assert!(table.leases().is_empty(), "no lease is held");
+
+        assert_eq!(
+            reg.scan(false),
+            Vec::<PlugId>::new(),
+            "no second worker while the first still runs"
+        );
+        assert_eq!(started.lock().unwrap().len(), 2);
+
+        release_tx.send(()).unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut added = Vec::new();
+        while added.is_empty() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+            added = reg.scan(false);
+        }
+        assert_eq!(added, [4], "a new plug-in once the old worker has finished");
+    }
+
+    /// Review of #409: a lease is ready only once every worker at its path has ended, also the
+    /// one of an enumeration that a scan unplugged just before the lease.
+    #[test]
+    fn a_lease_waits_for_the_worker_of_an_enumeration_unplugged_before_it() {
+        let bus = Arc::new(FakeBus::new(&KEYS).unwrap());
+        let table = Arc::new(Table::new("t"));
+        let (mut reg, _started, release_tx) = held(bus.clone(), table.clone());
+        reg.scan(true);
+        bus.unplug("sn:FAKEA0000001").unwrap();
+        reg.scan(false);
+
+        let t = table.clone();
+        let lease = std::thread::spawn(move || {
+            t.lease(
+                7,
+                "updater 1.0",
+                "9-1",
+                Instant::now() + Duration::from_secs(10),
+            )
+        });
+        while table.leases().is_empty() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        reg.leases();
+        std::thread::sleep(Duration::from_millis(100));
+        reg.leases();
+        assert!(
+            !lease.is_finished(),
+            "no reply while the old worker still runs"
+        );
+        release_tx.send(()).unwrap();
+        until_answered(&mut reg, &lease);
+        assert_eq!(lease.join().unwrap(), Ok(()));
     }
 }

@@ -130,6 +130,9 @@ fn requests_for_a_leased_device_are_answered_from_the_frozen_state_or_busy() {
     );
     c.send(&json!({"id": 11, "device": A, "set": {"led.brightness": 2}}));
     c.send(&json!({"id": 12, "device": A, "get": ["led"]}));
+    // `c`'s reader handles its lines in order: once B's `get` is answered, 11 and 12 are
+    // queued for fake-a, before the lease starts.
+    assert!(c.get(B, None).get("ok").is_some());
     assert!(lease(&mut u, PATH_A).get("ok").is_some());
     let started = c.reply(10);
     assert_eq!(started["error"]["code"], "camera", "{started}");
