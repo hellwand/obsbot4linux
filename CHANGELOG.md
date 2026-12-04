@@ -5,11 +5,11 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
-## [1.4.0-rc.1] - 2026-12-04
+## [1.4.0] - 2026-12-04
 
-This is a release candidate: a preset can store a tracking mode (#105). The modes static, normal,
-close_up and keep are measured on the camera; the other modes are read from the firmware and
-are to be confirmed live before 1.4.0.
+A preset can store a tracking mode that the camera applies when the preset is recalled (#105).
+Tested on the camera: every preset mode was confirmed live on the release candidate. Works with
+obsbot4linux-dux (widget) 1.3.0.
 
 ### Added
 
