@@ -60,13 +60,14 @@ fn parse(name: &str, text: &str) -> Vec<ServerMessage> {
 }
 
 #[test]
-fn the_four_transcripts_exist() {
+fn the_five_transcripts_exist() {
     let names: Vec<String> = transcripts().into_iter().map(|(n, _)| n).collect();
     assert_eq!(
         names,
         [
             "errors.jsonl",
             "hotplug.jsonl",
+            "lease-holder.jsonl",
             "lease.jsonl",
             "session.jsonl"
         ]
@@ -169,29 +170,35 @@ fn the_hand_over_is_three_events_in_order() {
     );
 }
 
-/// M5 4.2 to 4.4: a lease shows as `leased_by` (the holder's `client`) with `available:false`
-/// and `video_node:null`, devices before state; `set` and `do` are `busy` naming the holder;
-/// at the end `leased_by` goes and the entry comes back through an ordinary plug-in.
+/// The reply with this id among a transcript's daemon lines.
+fn reply_to(msgs: &[ServerMessage], id: &RequestId) -> ReplyBody {
+    msgs.iter()
+        .find_map(|m| match m {
+            ServerMessage::Reply(r) if r.id.as_ref() == Some(id) => Some(r.body.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("a reply to {id:?}"))
+}
+
+/// The requests of a transcript, parsed.
+fn requests(text: &str) -> Vec<Request> {
+    text.lines()
+        .filter_map(|l| l.strip_prefix("> "))
+        .map(|json| Request::from_line(json).unwrap())
+        .collect()
+}
+
+/// M5 4.2 to 4.4, as a subscribed connection sees another connection's lease: `leased_by`
+/// (the holder's `client`) with `available:false` and `video_node:null`, devices before
+/// state; `get` answered from the frozen state; `set`, `do` and a lease of the held path
+/// `busy` naming the holder; at the end `leased_by` goes, devices before a state with a
+/// higher rev, and the entry comes back through an ordinary plug-in.
 #[test]
 fn the_lease_transcript_shows_lease_busy_and_release() {
     let (_, text) = transcripts()
         .into_iter()
         .find(|(n, _)| n == "lease.jsonl")
         .unwrap();
-    let holder = text
-        .lines()
-        .filter_map(|l| l.strip_prefix("> "))
-        .find_map(|json| match Request::from_line(json).unwrap().verb {
-            Verb::Hello(h) => Some(h.client),
-            _ => None,
-        })
-        .expect("the holder's hello");
-    let leases = text
-        .lines()
-        .filter_map(|l| l.strip_prefix("> "))
-        .filter(|json| matches!(Request::from_line(json).unwrap().verb, Verb::Lease { .. }))
-        .count();
-    assert!(leases >= 1, "a lease request");
     let msgs = parse("lease.jsonl", &text);
     let lists: Vec<(usize, &Device)> = msgs
         .iter()
@@ -204,30 +211,95 @@ fn the_lease_transcript_shows_lease_busy_and_release() {
     let [(start, leased), (end, ended), (_, back)] = lists[..] else {
         panic!("three devices events: lease start, lease end, plug-in")
     };
-    assert_eq!(leased.leased_by.as_deref(), Some(holder.as_str()));
+    let holder = leased
+        .leased_by
+        .clone()
+        .expect("the lease start names the holder");
     assert!(!leased.available && leased.video_node.is_none());
-    assert!(
-        matches!(&msgs[start + 1], ServerMessage::Event(Event::State { device, state, .. })
-            if *device == leased.id && !state.available),
-        "a state event follows the lease start"
-    );
-    let busy: Vec<&ErrorBody> = msgs[start..end]
-        .iter()
-        .filter_map(|m| match m {
-            ServerMessage::Reply(Reply {
-                body: ReplyBody::Error(e),
-                ..
-            }) if e.code == ErrorCode::Busy => Some(e),
-            _ => None,
-        })
-        .collect();
-    assert!(busy.len() >= 2, "set and do are busy while leased");
-    assert!(busy.iter().all(|e| e.message.ends_with(&holder)));
+    let state_after = |at: usize| match &msgs[at + 1] {
+        ServerMessage::Event(Event::State { device, rev, state }) if *device == leased.id => {
+            (*rev, state.clone())
+        }
+        _ => panic!("a state event of {} follows message {at}", leased.id),
+    };
+    let (start_rev, frozen) = state_after(start);
+    assert!(!frozen.available, "the lease start's state is unavailable");
+    let (end_rev, after) = state_after(end);
+    assert!(end_rev > start_rev, "the lease end's state has a new rev");
+    assert!(!after.available);
+
+    let reqs = requests(&text);
+    let mut busy = 0;
+    for req in reqs.iter().filter(|r| !matches!(r.verb, Verb::Hello(_))) {
+        let body = reply_to(&msgs[start..end], &req.id);
+        match &req.verb {
+            Verb::Get { .. } => {
+                let ReplyBody::Ok(OkBody::State(read)) = body else {
+                    panic!("get on a leased entry is answered from its state, not {body:?}")
+                };
+                assert_eq!(read.rev, start_rev, "get reads the frozen state");
+                assert!(!read.state.available);
+                assert_eq!(
+                    read.state
+                        .values
+                        .get("led")
+                        .and_then(|l| l.get("brightness")),
+                    frozen.values.get("led").and_then(|l| l.get("brightness")),
+                    "get answers the last value from before the lease"
+                );
+            }
+            Verb::Set { .. } | Verb::Do { .. } | Verb::Lease { .. } => {
+                let ReplyBody::Error(e) = body else {
+                    panic!("{:?} on a leased entry is busy, not {body:?}", req.verb)
+                };
+                assert_eq!(e.code, ErrorCode::Busy);
+                assert!(e.message.ends_with(&format!("is leased by {holder}")));
+                busy += 1;
+            }
+            other => panic!("unexpected request {other:?}"),
+        }
+    }
+    assert_eq!(busy, 3, "set, do and a lease of the held path are busy");
+
     assert_eq!(ended.id, leased.id);
     assert_eq!(ended.leased_by, None, "the lease end removes leased_by");
     assert!(!ended.available, "an sn: entry stays as an unplugged entry");
     assert_eq!(back.id, leased.id);
     assert!(back.available && back.leased_by.is_none());
+}
+
+/// M5 4.1, on the holder's own connection: the lease is answered `{}`, and a second lease on
+/// the same connection is `invalid`, even of the same path.
+#[test]
+fn the_holder_transcript_shows_one_lease_per_connection() {
+    let (_, text) = transcripts()
+        .into_iter()
+        .find(|(n, _)| n == "lease-holder.jsonl")
+        .unwrap();
+    let msgs = parse("lease-holder.jsonl", &text);
+    assert!(
+        msgs.iter().all(|m| !matches!(m, ServerMessage::Event(_))),
+        "an unsubscribed connection receives no events"
+    );
+    let leases: Vec<Request> = requests(&text)
+        .into_iter()
+        .filter(|r| matches!(r.verb, Verb::Lease { .. }))
+        .collect();
+    let [first, second] = &leases[..] else {
+        panic!("two leases on the holder's connection")
+    };
+    assert_eq!(first.verb, second.verb, "both lease the same path");
+    assert!(matches!(
+        reply_to(&msgs, &first.id),
+        ReplyBody::Ok(OkBody::Empty(_))
+    ));
+    assert!(matches!(
+        reply_to(&msgs, &second.id),
+        ReplyBody::Error(ErrorBody {
+            code: ErrorCode::Invalid,
+            ..
+        })
+    ));
 }
 
 /// Public text (spec 8.5): a golden file may name the Tiny 2 Lite's own USB id (`fef9`) and

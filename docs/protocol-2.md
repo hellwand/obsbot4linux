@@ -145,8 +145,9 @@ firmware updater (design spec M5):
 - The lease ends only when its connection ends: closed by the holder, the holder's process
   gone, or closed by the daemon. There is no release request and no timeout.
 - While leased, a supported entry carries `leased_by` (the `client` of the holder's `hello`),
-  `available: false` and `video_node: null`; `pending` is emptied. The start and the end each
-  send a `devices` event, then a `state` event with a new rev.
+  `available: false` and `video_node: null`; `pending` is emptied and `readback: false` leaves
+  are `null`, as at unplug. The `hello` reply lists leased entries with `leased_by`. The start
+  and the end each send a `devices` event, then a `state` event with a new rev.
 - At the end `leased_by` goes: an `sn:` entry stays as an unplugged entry, a `port:` entry is
   removed. From the next scan on the device at the path is a new plug-in, and it takes its
   `sn:` entry back with a rev above every earlier one.
@@ -154,7 +155,8 @@ firmware updater (design spec M5):
   taken by a hand-over.
 
 The golden transcript `crates/obsbot-proto/tests/golden/lease.jsonl` shows a lease, `busy`
-and the release.
+and the release as a subscribed client sees them; `lease-holder.jsonl` shows the holder's own
+connection.
 
 ## 7. Descriptions
 

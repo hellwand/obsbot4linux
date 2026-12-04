@@ -7,7 +7,7 @@ All notable changes to OBSBot4Linux. The format follows
 
 ### Added
 
-- `obsbot-proto`: the `lease` verb and the device field `leased_by` of protocol 2 (additive), for the firmware updater's device lease; the schema and `docs/protocol-2.md` describe them (#404).
+- `obsbot-proto`: the `lease` verb and the device field `leased_by` of protocol 2 (additive), for the firmware updater's device lease; the schema and `docs/protocol-2.md` describe them. Code that builds a `Device` itself adds `leased_by: None` (#404).
 
 ## [1.2.0] - 2026-12-03
 
