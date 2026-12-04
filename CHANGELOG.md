@@ -8,6 +8,7 @@ All notable changes to OBSBot4Linux. The format follows
 ### Added
 
 - `obsbot-proto`: the `lease` verb and the device field `leased_by` of protocol 2 (additive), for the firmware updater's device lease; the schema and `docs/protocol-2.md` describe them. Code that builds a `Device` itself adds `leased_by: None` (#404).
+- Daemon: a connection can lease the USB path of a camera (`lease`). While the lease is held the daemon sends nothing to the device at that path, lists it with `leased_by` and `available: false`, answers `get` from its last state and `set` and `do` with `busy`; when the holder's connection closes, the camera comes back as an ordinary plug-in (#405).
 
 ## [1.2.0] - 2026-12-03
 

@@ -75,6 +75,15 @@ impl Outbound {
             .unwrap_or_else(PoisonError::into_inner) = client.to_string();
     }
 
+    /// The `client` of the connection's `hello`: the holder a lease names (M5 4.1).
+    pub fn client(&self) -> String {
+        self.shared
+            .client
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     /// Queues one line. `false` when the connection is closed or the queue was full; a full
     /// queue closes the connection and logs it once.
     pub fn send(&self, line: String) -> bool {

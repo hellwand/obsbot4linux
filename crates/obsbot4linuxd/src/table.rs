@@ -44,14 +44,18 @@ pub enum Routed {
     Unsupported(RevState, Description),
     /// An unplugged `sn:` device: `get` from its published state, `set` and `do` refused.
     Unavailable(RevState, Description),
+    /// A leased device (M5 4.3): `get` from its frozen state, `set` and `do` (stops included)
+    /// refused `busy`, naming the holder.
+    Leased(RevState, Description, String),
     /// A supported, available device: its queue.
     Worker(Arc<DeviceQueue>),
 }
 
 impl Routed {
     /// Answers a request the reader (or a worker that ended) answers at once (4.1 rule 2):
-    /// `unknown_device`; for an unsupported or unplugged device a `get` from its state (after
-    /// `validate_get`), a `set` or `do` with `unsupported_device` or `unavailable`.
+    /// `unknown_device`; for an unsupported, unplugged or leased device a `get` from its state
+    /// (after `validate_get`), a `set` or `do` with `unsupported_device`, `unavailable` or
+    /// `busy`.
     pub fn answer(&self, job: &Job) {
         let id = &job.device;
         let (rs, desc, refusal) = match self {
@@ -73,6 +77,11 @@ impl Routed {
                 rs,
                 desc,
                 (ErrorCode::Unavailable, format!("{id} is unplugged")),
+            ),
+            Routed::Leased(rs, desc, holder) => (
+                rs,
+                desc,
+                (ErrorCode::Busy, format!("{id} is leased by {holder}")),
             ),
         };
         match &job.work {
@@ -100,6 +109,8 @@ enum Route {
     Unsupported,
     Worker(Arc<DeviceQueue>),
     Unplugged,
+    /// Its enumeration was released to a lease (M5 5); `device.leased_by` names the holder.
+    Leased,
 }
 
 struct Entry {
@@ -118,15 +129,33 @@ struct Sub {
     live: BTreeSet<String>,
 }
 
+/// One lease (M5 5): a USB path held by a connection.
+struct Lease {
+    conn: ConnId,
+    holder: String,
+    /// Tells this lease from an earlier one of the same path.
+    serial: u64,
+    /// The registry has ended every worker at the path.
+    ready: bool,
+}
+
+/// A lease as the registry sees it: the path, the lease's serial, and whether it is ready.
+pub type LeaseView = (String, u64, bool);
+
 struct Inner {
     entries: Vec<Entry>,
     subs: BTreeMap<ConnId, Sub>,
     startup: BTreeSet<PlugId>,
+    /// USB path → lease.
+    leases: BTreeMap<String, Lease>,
+    next_lease: u64,
 }
 
 pub struct Table {
     inner: Mutex<Inner>,
     startup_done: Condvar,
+    /// Wakes a reader that waits for its lease to be ready.
+    lease_done: Condvar,
     daemon: String,
 }
 
@@ -228,11 +257,62 @@ impl Inner {
         self.send_state(i, None);
     }
 
+    /// Whether another entry holds `id`: an available one, or a leased one, which is never
+    /// taken by a hand-over (M5 5), so a device with its serial at another path gets a
+    /// `port:` id.
     fn held(&self, id: &str, except: usize) -> bool {
-        self.entries
+        self.entries.iter().enumerate().any(|(k, e)| {
+            k != except
+                && e.announced
+                && (e.device.available || e.device.leased_by.is_some())
+                && e.device.id == id
+        })
+    }
+
+    /// The entry no longer has a device behind it (unplug, lease start): available false, no
+    /// video node, `pending` emptied, its `readback: false` leaves `null` (4.2).
+    fn go_dark(e: &mut Entry) {
+        e.plug = None;
+        e.device.available = false;
+        e.device.video_node = None;
+        e.state.available = false;
+        e.state.pending.clear();
+        let blind: Vec<String> = e
+            .device
+            .description
+            .settings
             .iter()
-            .enumerate()
-            .any(|(k, e)| k != except && e.announced && e.device.available && e.device.id == id)
+            .filter(|(_, s)| !s.readback)
+            .map(|(p, _)| p.clone())
+            .collect();
+        for path in blind {
+            e.state.set(&path, Value::Null);
+        }
+    }
+
+    /// The lease of `path` ended (M5 4.4): its `sn:` entries become ordinary unplugged entries,
+    /// its `port:` entries are removed, in one `devices` event, then a `state` event with a
+    /// new rev for each `sn:` entry.
+    fn end_lease(&mut self, path: &str) {
+        let covered = |e: &Entry| matches!(e.route, Route::Leased) && e.device.usb.path == path;
+        let before = self.entries.len();
+        self.entries
+            .retain(|e| !(covered(e) && !e.device.id.starts_with("sn:")));
+        let mut kept = Vec::new();
+        for (i, e) in self.entries.iter_mut().enumerate() {
+            if covered(e) {
+                e.route = Route::Unplugged;
+                e.device.leased_by = None;
+                e.rev += 1;
+                kept.push(i);
+            }
+        }
+        if before != self.entries.len() || !kept.is_empty() {
+            self.send_devices();
+        }
+        for i in kept {
+            self.send_state(i, None);
+        }
     }
 
     /// The hand-over of 5.5 from the listed `port:` entry `i` to `sn_id`: three events in a
@@ -316,8 +396,11 @@ impl Table {
                 entries: Vec::new(),
                 subs: BTreeMap::new(),
                 startup: BTreeSet::new(),
+                leases: BTreeMap::new(),
+                next_lease: 1,
             }),
             startup_done: Condvar::new(),
+            lease_done: Condvar::new(),
             daemon: daemon.to_string(),
         }
     }
@@ -439,6 +522,11 @@ impl Table {
         match &e.route {
             Route::Unsupported => Routed::Unsupported(rs, e.device.description.clone()),
             Route::Unplugged => Routed::Unavailable(rs, e.device.description.clone()),
+            Route::Leased => Routed::Leased(
+                rs,
+                e.device.description.clone(),
+                e.device.leased_by.clone().unwrap_or_default(),
+            ),
             Route::Worker(q) => Routed::Worker(q.clone()),
         }
     }
@@ -674,29 +762,148 @@ impl Table {
         eprintln!("{}", names::log_gone(&id));
         if id.starts_with("sn:") {
             let e = &mut inner.entries[i];
-            e.plug = None;
+            Inner::go_dark(e);
             e.route = Route::Unplugged;
-            e.device.available = false;
-            e.device.video_node = None;
-            e.state.available = false;
-            e.state.pending.clear();
-            let blind: Vec<String> = e
-                .device
-                .description
-                .settings
-                .iter()
-                .filter(|(_, s)| !s.readback)
-                .map(|(p, _)| p.clone())
-                .collect();
-            for path in blind {
-                e.state.set(&path, Value::Null);
-            }
             e.rev += 1;
             inner.send_devices();
             inner.send_state(i, None);
         } else {
             inner.entries.remove(i);
             inner.send_devices();
+        }
+    }
+
+    /// A connection asks for the lease of `path` (M5 4.1, 5): `invalid` when it holds one
+    /// already, `busy` when another connection holds the path. Otherwise the lease is recorded
+    /// and the call waits until the registry has ended every worker at the path, at most until
+    /// `until`; then `camera`, and no lease is held. `holder` is the `client` of the
+    /// connection's `hello`.
+    pub fn lease(
+        &self,
+        conn: ConnId,
+        holder: &str,
+        path: &str,
+        until: Instant,
+    ) -> Result<(), (ErrorCode, String)> {
+        let mut inner = self.lock();
+        if let Some((held, _)) = inner.leases.iter().find(|(_, l)| l.conn == conn) {
+            return Err((
+                ErrorCode::Invalid,
+                format!("lease: this connection already holds the lease of {held}"),
+            ));
+        }
+        if let Some(l) = inner.leases.get(path) {
+            return Err((ErrorCode::Busy, format!("{path} is leased by {}", l.holder)));
+        }
+        let serial = inner.next_lease;
+        inner.next_lease += 1;
+        inner.leases.insert(
+            path.to_string(),
+            Lease {
+                conn,
+                holder: holder.to_string(),
+                serial,
+                ready: false,
+            },
+        );
+        loop {
+            if inner.leases.get(path).is_some_and(|l| l.ready) {
+                let ids: Vec<String> = inner
+                    .entries
+                    .iter()
+                    .filter(|e| matches!(e.route, Route::Leased) && e.device.usb.path == path)
+                    .map(|e| e.device.id.clone())
+                    .collect();
+                eprintln!("{}", names::log_leased(path, holder, &ids));
+                return Ok(());
+            }
+            let now = Instant::now();
+            if now >= until {
+                break;
+            }
+            inner = self
+                .lease_done
+                .wait_timeout(inner, until - now)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        inner.leases.remove(path);
+        inner.end_lease(path);
+        Err((
+            ErrorCode::Camera,
+            "the device did not release within 15 s".to_string(),
+        ))
+    }
+
+    /// The leases, for the registry thread.
+    pub fn leases(&self) -> Vec<LeaseView> {
+        self.lock()
+            .leases
+            .iter()
+            .map(|(path, l)| (path.clone(), l.serial, l.ready))
+            .collect()
+    }
+
+    /// The registry ended every worker at `path` for the lease `serial`: its reader replies.
+    pub fn lease_ready(&self, path: &str, serial: u64) {
+        let mut inner = self.lock();
+        if let Some(l) = inner.leases.get_mut(path)
+            && l.serial == serial
+        {
+            l.ready = true;
+            drop(inner);
+            self.lease_done.notify_all();
+        }
+    }
+
+    /// The registry releases a plug's enumeration to the lease of its path (M5 5), before it
+    /// ends its queue. A listed entry stays listed with `leased_by`, `available: false` and no
+    /// video node, `pending` emptied and its `readback: false` leaves `null`; a `port:` entry
+    /// is kept. Then a `devices` and a `state` event. Requests for it are answered at once
+    /// from then on (`Route::Leased`). A hidden entry goes without an event, as at unplug;
+    /// when the lease ended meanwhile, the plug is unplugged.
+    pub fn lease_entry(&self, plug: PlugId) {
+        let mut inner = self.lock();
+        let Some(i) = inner.by_plug(plug) else {
+            return;
+        };
+        let path = inner.entries[i].device.usb.path.clone();
+        let Some(holder) = inner.leases.get(&path).map(|l| l.holder.clone()) else {
+            drop(inner);
+            return self.unplug(plug);
+        };
+        inner.startup.remove(&plug);
+        if !inner.entries[i].announced {
+            inner.entries.remove(i);
+            drop(inner);
+            self.startup_done.notify_all();
+            return;
+        }
+        let e = &mut inner.entries[i];
+        Inner::go_dark(e);
+        e.route = Route::Leased;
+        e.device.leased_by = Some(holder);
+        e.rev += 1;
+        inner.send_devices();
+        inner.send_state(i, None);
+        drop(inner);
+        self.startup_done.notify_all();
+    }
+
+    /// The connection `conn` closed: its lease, if any, ends (M5 4.4).
+    pub fn release(&self, conn: ConnId) {
+        let mut inner = self.lock();
+        let Some(path) = inner
+            .leases
+            .iter()
+            .find(|(_, l)| l.conn == conn)
+            .map(|(p, _)| p.clone())
+        else {
+            return;
+        };
+        if let Some(l) = inner.leases.remove(&path) {
+            inner.end_lease(&path);
+            eprintln!("{}", names::log_lease_ended(&path, &l.holder));
         }
     }
 
@@ -1372,5 +1579,200 @@ mod tests {
         }
         assert!(slow.is_closed());
         assert_eq!(drain(&fast).len(), 10);
+    }
+
+    /// Leases `path` for connection `conn` on a thread of its own and plays the registry's
+    /// part: the plugs at the path go to the lease, then the lease is ready. Returns the reply.
+    fn leased(
+        t: &Arc<Table>,
+        conn: ConnId,
+        path: &str,
+        plugs: &[PlugId],
+    ) -> Result<(), (ErrorCode, String)> {
+        let (t2, p) = (t.clone(), path.to_string());
+        let h = std::thread::spawn(move || {
+            t2.lease(
+                conn,
+                "updater 1.0",
+                &p,
+                Instant::now() + Duration::from_secs(5),
+            )
+        });
+        let serial = loop {
+            if let Some((_, serial, _)) = t.leases().into_iter().find(|l| l.0 == path) {
+                break serial;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        for &plug in plugs {
+            t.lease_entry(plug);
+        }
+        t.lease_ready(path, serial);
+        h.join().unwrap()
+    }
+
+    /// M5 4.2, 4.4: a lease start is devices then state with a new rev, the entry leased,
+    /// available false, frozen; its end makes the sn: entry an ordinary unplugged entry
+    /// (devices, then state with a new rev); a leased port: entry is removed at the end.
+    #[test]
+    fn a_lease_freezes_the_entry_and_its_end_leaves_it_unplugged() {
+        let t = Arc::new(Table::new("1.0.0"));
+        let f = found();
+        supported(&t, 1, &f[0]);
+        let mut s = some_state(1);
+        s.pending.insert("led.brightness".into(), json!(2));
+        t.announce(1, Some("FAKEA0000001"), PortReason::NoSerial, None, s);
+        supported(&t, 2, &f[1]);
+        t.announce(2, None, PortReason::NoSerial, None, some_state(1));
+        let rx = subscribed(&t, 1, &[]);
+        assert_eq!(leased(&t, 7, "9-1", &[1]), Ok(()));
+        let msgs = drain(&rx);
+        assert_eq!(
+            kinds(&msgs),
+            [
+                "devices[sn:FAKEA0000001!,port:9-2]",
+                "state sn:FAKEA0000001 2 off"
+            ]
+        );
+        let ServerMessage::Event(Event::Devices { devices }) = &msgs[0] else {
+            panic!()
+        };
+        assert_eq!(devices[0].leased_by.as_deref(), Some("updater 1.0"));
+        assert_eq!(devices[0].video_node, None);
+        assert_eq!(devices[1].leased_by, None);
+        let Routed::Leased(rs, _, holder) = t.route("sn:FAKEA0000001") else {
+            panic!("routed as leased")
+        };
+        assert_eq!((rs.rev, holder.as_str()), (2, "updater 1.0"));
+        assert!(rs.state.pending.is_empty());
+        assert_eq!(rs.state.at("led.brightness"), Some(&json!(1)), "frozen");
+        assert!(t.queues().len() == 1, "only fake-b's queue is served");
+        t.publish(1, &some_state(9), Cause::Poll);
+        assert!(drain(&rx).is_empty(), "the old plug publishes nothing");
+
+        t.release(8);
+        assert!(
+            drain(&rx).is_empty(),
+            "another connection's close changes nothing"
+        );
+        t.release(7);
+        assert_eq!(
+            kinds(&drain(&rx)),
+            [
+                "devices[sn:FAKEA0000001!,port:9-2]",
+                "state sn:FAKEA0000001 3 off"
+            ]
+        );
+        assert_eq!(t.devices()[0].leased_by, None);
+        assert!(matches!(t.route("sn:FAKEA0000001"), Routed::Unavailable(rs, _) if rs.rev == 3));
+        assert!(t.leases().is_empty());
+
+        assert_eq!(leased(&t, 9, "9-2", &[2]), Ok(()));
+        assert_eq!(
+            kinds(&drain(&rx)),
+            [
+                "devices[sn:FAKEA0000001!,port:9-2!]",
+                "state port:9-2 2 off"
+            ],
+            "a port: entry is kept while leased"
+        );
+        t.release(9);
+        assert_eq!(
+            kinds(&drain(&rx)),
+            ["devices[sn:FAKEA0000001!]"],
+            "and removed at the end"
+        );
+    }
+
+    /// M5 4.1: a lease the registry does not make ready within the deadline is `camera`, and
+    /// no lease is held: the entry it covered meanwhile is unplugged.
+    #[test]
+    fn a_lease_not_ready_in_time_is_camera_and_not_held() {
+        let t = Arc::new(Table::new("1.0.0"));
+        let f = found();
+        supported(&t, 1, &f[0]);
+        t.announce(
+            1,
+            Some("FAKEA0000001"),
+            PortReason::NoSerial,
+            None,
+            some_state(1),
+        );
+        let t2 = t.clone();
+        let h = std::thread::spawn(move || {
+            t2.lease(
+                7,
+                "updater 1.0",
+                "9-1",
+                Instant::now() + Duration::from_millis(300),
+            )
+        });
+        while t.leases().is_empty() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        t.lease_entry(1);
+        assert_eq!(
+            h.join().unwrap(),
+            Err((
+                ErrorCode::Camera,
+                "the device did not release within 15 s".to_string()
+            ))
+        );
+        assert!(t.leases().is_empty());
+        assert!(matches!(
+            t.route("sn:FAKEA0000001"),
+            Routed::Unavailable(..)
+        ));
+        assert_eq!(t.devices()[0].leased_by, None);
+    }
+
+    /// M5 5, design test 7: a leased entry is never taken by a hand-over. A device with the
+    /// leased serial at another path gets a `port:` id, at its first announce and at a later
+    /// identity answer.
+    #[test]
+    fn a_device_with_the_leased_serial_at_another_path_gets_a_port_id() {
+        let t = Arc::new(Table::new("1.0.0"));
+        let f = found();
+        supported(&t, 1, &f[0]);
+        t.announce(
+            1,
+            Some("FAKEA0000001"),
+            PortReason::NoSerial,
+            None,
+            some_state(1),
+        );
+        assert_eq!(leased(&t, 7, "9-1", &[1]), Ok(()));
+        let mut elsewhere = f[0].clone();
+        elsewhere.usb.path = "9-5".into();
+        supported(&t, 2, &elsewhere);
+        assert_eq!(
+            t.announce(
+                2,
+                Some("FAKEA0000001"),
+                PortReason::NoSerial,
+                None,
+                some_state(2)
+            )
+            .as_deref(),
+            Some("port:9-5")
+        );
+        supported(&t, 3, &{
+            let mut g = f[0].clone();
+            g.usb.path = "9-6".into();
+            g
+        });
+        t.announce(3, None, PortReason::NoSerial, None, some_state(3));
+        assert_eq!(
+            t.identity(3, Some("FAKEA0000001"), None),
+            None,
+            "no hand-over"
+        );
+        let ids: Vec<String> = t.devices().iter().map(|d| d.id.clone()).collect();
+        assert_eq!(ids, ["sn:FAKEA0000001", "port:9-5", "port:9-6"]);
+        assert_eq!(
+            t.devices()[0].leased_by.as_deref(),
+            Some("updater 1.0"),
+            "the leased entry is untouched"
+        );
     }
 }

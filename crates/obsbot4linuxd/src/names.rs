@@ -169,6 +169,32 @@ pub fn log_gone(id: &str) -> String {
     )
 }
 
+/// M5 5: one line at the start of a lease: the path, the holder and the ids it covers.
+pub fn log_leased(path: &str, holder: &str, ids: &[String]) -> String {
+    let covers = if ids.is_empty() {
+        "no listed device".to_string()
+    } else {
+        ids.iter()
+            .map(|id| printable(&short_id(id)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    format!(
+        "obsbot4linuxd: path {} leased by {}, covering {covers}",
+        printable(path),
+        printable(holder)
+    )
+}
+
+/// M5 5: one line at the end of a lease: the path and the holder.
+pub fn log_lease_ended(path: &str, holder: &str) -> String {
+    format!(
+        "obsbot4linuxd: lease of path {} by {} ended",
+        printable(path),
+        printable(holder)
+    )
+}
+
 /// A device whose camera could not be opened (it stays listed, every leaf unread).
 pub fn log_open_failed(id: &str, error: &str) -> String {
     format!(

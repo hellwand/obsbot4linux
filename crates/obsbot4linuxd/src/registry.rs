@@ -12,6 +12,7 @@ use crate::table::{PlugId, Table};
 use crate::worker::Plugged;
 use obsbot_device::contract::Bus;
 use obsbot_proto::Description;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
@@ -39,6 +40,8 @@ pub struct Registry {
     known: Vec<Known>,
     next: PlugId,
     workers: Vec<(PlugId, JoinHandle<()>)>,
+    /// The plugs ended for a lease that is not ready yet, with the leased path (M5 5).
+    ending: Vec<(String, PlugId)>,
 }
 
 impl Registry {
@@ -51,20 +54,73 @@ impl Registry {
             known: Vec::new(),
             next: 1,
             workers: Vec::new(),
+            ending: Vec::new(),
         }
+    }
+
+    /// Applies the leases (M5 5) and returns their paths. For a lease that is not ready, every
+    /// known supported enumeration at its path is forgotten: its entry goes to the lease, then
+    /// its queue is ended. Once none of their workers runs any more, the lease is ready and its
+    /// reader replies. An unsupported enumeration at the path stays as it is.
+    pub fn leases(&mut self) -> BTreeSet<String> {
+        let leases = self.table.leases();
+        let paths: BTreeSet<String> = leases.iter().map(|(p, _, _)| p.clone()).collect();
+        self.ending.retain(|(p, _)| paths.contains(p));
+        for (path, serial, ready) in leases {
+            if ready {
+                continue;
+            }
+            let mut i = 0;
+            while i < self.known.len() {
+                if self.known[i].seen.path == path && self.known[i].queue.is_some() {
+                    let k = self.known.remove(i);
+                    self.table.lease_entry(k.plug);
+                    if let Some(q) = k.queue {
+                        q.end();
+                    }
+                    self.ending.push((path.clone(), k.plug));
+                } else {
+                    i += 1;
+                }
+            }
+            self.workers.retain(|(_, h)| !h.is_finished());
+            let running = self
+                .ending
+                .iter()
+                .any(|(p, plug)| *p == path && self.workers.iter().any(|(w, _)| w == plug));
+            if !running {
+                self.ending.retain(|(p, _)| *p != path);
+                self.table.lease_ready(&path, serial);
+            }
+        }
+        paths
     }
 
     /// One enumeration pass; returns the plugs of the supported devices it added. With
     /// `startup`, each of them joins the set every `hello` waits for (5.2), before its worker
     /// starts.
     pub fn scan(&mut self, startup: bool) -> Vec<PlugId> {
-        let found = self.bus.scan();
-        let seens: Vec<Seen> = self.known.iter().map(|k| k.seen.clone()).collect();
+        // M5 5: nothing at a leased path is plugged, unplugged, read or identified, whatever
+        // device number comes and goes there.
+        let leased = self.leases();
+        let found: Vec<_> = self
+            .bus
+            .scan()
+            .into_iter()
+            .filter(|f| !leased.contains(&f.usb.path))
+            .collect();
+        let compared: Vec<usize> = (0..self.known.len())
+            .filter(|&i| !leased.contains(&self.known[i].seen.path))
+            .collect();
+        let seens: Vec<Seen> = compared
+            .iter()
+            .map(|&i| self.known[i].seen.clone())
+            .collect();
         let d = hotplug::diff(&seens, &found);
         // A removal is its own `devices` event before any event that adds an entry under the
         // same id (4.1 Events).
-        for &i in d.gone.iter().rev() {
-            let k = self.known.remove(i);
+        for &j in d.gone.iter().rev() {
+            let k = self.known.remove(compared[j]);
             self.table.unplug(k.plug);
             if let Some(q) = k.queue {
                 q.end();
@@ -136,6 +192,8 @@ impl Registry {
                 if stop.load(Ordering::SeqCst) {
                     break 'scanning;
                 }
+                // A lease is taken up within one step, not at the next scan (M5 5).
+                self.leases();
                 let left = until.saturating_duration_since(Instant::now());
                 if left.is_zero() {
                     break;
@@ -243,5 +301,76 @@ mod tests {
         let stop = Arc::new(AtomicBool::new(true));
         reg.run(stop, crate::daemon::Fatal::new());
         assert!(started.lock().unwrap().iter().all(|(_, q)| q.is_shutdown()));
+    }
+
+    /// M5 5: a lease takes the enumeration at its path out of the registry: its entry goes to
+    /// the lease and its queue is ended, the lease is ready only once its worker has finished,
+    /// and nothing at the path is plugged while it is leased. After the lease the device at
+    /// the path is a new plug-in.
+    #[test]
+    fn a_lease_ends_the_worker_at_its_path_and_waits_for_it() {
+        let bus = Arc::new(FakeBus::new(&KEYS).unwrap());
+        let table = Arc::new(Table::new("t"));
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let release_rx = Arc::new(Mutex::new(release_rx));
+        let started: Started = Arc::new(Mutex::new(Vec::new()));
+        let seen = started.clone();
+        let spawn: Spawner = Box::new(move |p: Plugged| {
+            seen.lock().unwrap().push((p.plug, p.queue.clone()));
+            let rx = release_rx.clone();
+            let first = p.plug == 1;
+            Ok(std::thread::spawn(move || {
+                // fake-a's worker ends only when the test lets it.
+                if first {
+                    let _ = rx.lock().unwrap().recv();
+                }
+            }))
+        });
+        let timing = crate::Timing {
+            scan: Duration::from_millis(100),
+            ..crate::Timing::SPEC
+        };
+        let mut reg = Registry::new(bus.clone(), table.clone(), timing, spawn);
+        reg.scan(true);
+        let a = started.lock().unwrap()[0].1.clone();
+
+        let t = table.clone();
+        let lease = std::thread::spawn(move || {
+            t.lease(
+                7,
+                "updater 1.0",
+                "9-1",
+                Instant::now() + Duration::from_secs(10),
+            )
+        });
+        while table.leases().is_empty() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(reg.leases().into_iter().collect::<Vec<_>>(), ["9-1"]);
+        assert!(a.is_ended(), "the queue at the leased path is ended");
+        std::thread::sleep(Duration::from_millis(100));
+        reg.leases();
+        assert!(!lease.is_finished(), "no reply while the worker still runs");
+        release_tx.send(()).unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        while !lease.is_finished() && Instant::now() < until {
+            reg.leases();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(lease.join().unwrap(), Ok(()));
+
+        bus.unplug("sn:FAKEA0000001").unwrap();
+        reg.scan(false);
+        bus.plug("fake-a").unwrap();
+        assert_eq!(reg.scan(false), Vec::<PlugId>::new(), "nothing is plugged");
+        assert_eq!(started.lock().unwrap().len(), 2, "no worker started");
+
+        table.release(7);
+        assert_eq!(reg.scan(false), [4], "a new plug-in after the lease");
+        assert_eq!(
+            bus.ops("port:9-3"),
+            [],
+            "the unsupported device never gets anything"
+        );
     }
 }

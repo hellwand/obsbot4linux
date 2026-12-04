@@ -115,6 +115,8 @@ impl Drop for CloseGuard {
         // a queued error line still reaches the client.
         self.out.mark_closed();
         self.shared.table.remove_conn(self.conn);
+        // M5 4.4: the lease ends with its connection.
+        self.shared.table.release(self.conn);
         let now = Instant::now();
         for q in self.shared.table.queues() {
             q.close_conn(self.conn, now);
@@ -258,11 +260,13 @@ fn later_line(
             out.send(ok_line(&id, OkBody::Empty(Empty {})));
             return;
         }
-        Verb::Lease { .. } => {
-            out.send(error_line(
-                Some(&id),
-                error(ErrorCode::Invalid, "lease is not supported yet"),
-            ));
+        Verb::Lease { path } => {
+            let until = arrived + shared.timing.request_deadline;
+            let line = match shared.table.lease(conn, &out.client(), &path, until) {
+                Ok(()) => ok_line(&id, OkBody::Empty(Empty {})),
+                Err((code, message)) => error_line(Some(&id), error(code, &message)),
+            };
+            out.send(line);
             return;
         }
         Verb::Get { device, paths } => (device, Work::Get(paths)),
