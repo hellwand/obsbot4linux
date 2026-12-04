@@ -29,6 +29,7 @@ Every request has `id` (an integer or a string, echoed verbatim) and exactly one
 | `set`   | `{"id","device","set":<patch>}`                                              | `{"rev"}`                                    |
 | `do`    | `{"id","device","do":"<action>","with":{…}}`; `with` may be left out         | `{"rev","result"?}`                          |
 | `live`  | `{"id","live":["<topic>"…]}`: replaces the connection's live topics          | `{}`                                         |
+| `lease` | `{"id","lease":{"path":"<usb path>"}}`: exclusive use of a USB path           | `{}`                                         |
 
 - `subscribe` is `true` and `live` is `[]` when left out.
 - A patch is an object of leaf paths, nested (`{"zoom":{"factor":2}}`) or dotted
@@ -36,6 +37,8 @@ Every request has `id` (an integer or a string, echoed verbatim) and exactly one
 - `get` paths are leaves, groups (`zone`, `zone.area`) or the daemon fields `available`,
   `pending`, `unread`. The reply holds the paths asked for plus `available`, `pending` and
   `unread` in full.
+- `lease` is for the firmware updater; section 6 describes it. Daemons older than 1.3.0 answer
+  it `invalid` ("the request has no verb").
 - Unknown fields of a request are ignored.
 
 ## 3. Replies and events
@@ -52,20 +55,20 @@ Every request has `id` (an integer or a string, echoed verbatim) and exactly one
 `{"code","message","rev"?,"applied"?,"failed"?,"supported"?}`. `message` is English, for logs.
 `rev` is present whenever the daemon re-read the device before answering.
 
-| Code                 | When                                                                                                                                                                    |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `protocol`           | the first message is not `hello`, or its protocol is not supported; `supported: [2]`; the connection closes                                                             |
-| `invalid`            | malformed request, no verb or two verbs, wrong value type, a read-only path, a group written as a value, a second `hello`, a destructive action without `confirm: true` |
-| `unknown_device`     | no device with this id                                                                                                                                                  |
-| `unsupported`        | well-formed, but the path or action is not in this device's description (a typo included)                                                                               |
-| `unsupported_device` | a `set` or `do` for a device with `support: unsupported`                                                                                                                |
-| `out_of_range`       | the value lies outside the description: bounds, step, `writable`, string length or characters                                                                           |
-| `conflict`           | the device's current state does not allow it: a `requires` not met, an empty preset slot, an unknown view id, a list not read yet                                       |
-| `unavailable`        | a `set` or `do` for an unplugged device                                                                                                                                 |
-| `asleep`             | the camera is asleep and the setting or action is `asleep: ignored`                                                                                                     |
-| `busy`               | 32 requests are already queued for the device                                                                                                                           |
-| `camera`             | the camera refused or did not answer, the node stayed locked, or the 15 s deadline passed; `applied`, `failed`                                                          |
-| `internal`           | a daemon bug                                                                                                                                                            |
+| Code                 | When                                                                                                                                                                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protocol`           | the first message is not `hello`, or its protocol is not supported; `supported: [2]`; the connection closes                                                                                                                                        |
+| `invalid`            | malformed request, no verb or two verbs, wrong value type, a read-only path, a group written as a value, a second `hello`, a destructive action without `confirm: true`, a `lease` path that is not a USB path, a second `lease` on one connection |
+| `unknown_device`     | no device with this id                                                                                                                                                                                                                             |
+| `unsupported`        | well-formed, but the path or action is not in this device's description (a typo included)                                                                                                                                                          |
+| `unsupported_device` | a `set` or `do` for a device with `support: unsupported`                                                                                                                                                                                           |
+| `out_of_range`       | the value lies outside the description: bounds, step, `writable`, string length or characters                                                                                                                                                      |
+| `conflict`           | the device's current state does not allow it: a `requires` not met, an empty preset slot, an unknown view id, a list not read yet                                                                                                                  |
+| `unavailable`        | a `set` or `do` for an unplugged device                                                                                                                                                                                                            |
+| `asleep`             | the camera is asleep and the setting or action is `asleep: ignored`                                                                                                                                                                                |
+| `busy`               | 32 requests are already queued for the device, or the device is leased (`set` and `do`; a `lease` of a path another connection holds); the message names the holder                                                                                |
+| `camera`             | the camera refused or did not answer, the node stayed locked, or the 15 s deadline passed (for a `lease`: the device did not release within 15 s); `applied`, `failed`                                                                             |
+| `internal`           | a daemon bug                                                                                                                                                                                                                                       |
 
 **Validation order.** A `set` or `do` is checked as a whole before anything is sent. When
 several things are wrong, the first code in the order `invalid`, `unsupported`,
@@ -83,7 +86,8 @@ refusal first.
    published state (values, `pending`, `unread`, `available`) gets a new rev.
 2. Requests for one available, supported device are answered in request order. Answered at
    once instead: `busy`, `unknown_device`, every request for an unavailable or unsupported
-   device. A stop (an action the model marks as a stop; on the Tiny 2 Lite `gimbal.stop` and
+   device, and every request for a leased device (`get` from its frozen state, `set` and `do`,
+   stops included, with `busy`). A stop (an action the model marks as a stop; on the Tiny 2 Lite `gimbal.stop` and
    `zoom.stop`) is taken before every queued request. Requests may be pipelined.
 3. For a `set` or `do` that changes state, the state event reaches every subscribed connection
    **before** the reply. The reply's `rev` is the rev of the first state that reflects the
@@ -101,8 +105,8 @@ refusal first.
    sends no `tracking.mode` write with a `gimbal.move`; what the camera then does with its
    tracking shows in the state. A client that wants the tracking off first sets
    `tracking.mode` to `static` in its own request.
-7. Additive changes keep protocol 2: fields, actions, models, enum values, live topics, setting
-   types, units. Clients ignore unknown fields and event types, show unknown enum values as
+7. Additive changes keep protocol 2: fields, verbs, actions, models, enum values, live topics,
+   setting types, units. Clients ignore unknown fields and event types, show unknown enum values as
    raw text, show settings of an unknown type read-only as text, and treat an unknown error
    code as `internal`.
 8. A state change that touches only volatile leaves and that no request caused goes only to
@@ -115,7 +119,8 @@ rebuilds from the reply. Revs of two connections are never compared.
 ## 6. Devices
 
 `Device`: `id`, `name`, `model`, `support`, `serial`, `firmware`, `video_node`, `available`,
-`replaced_by` (only during a hand-over), `usb`, `settings`, `actions`, `limits`.
+`replaced_by` (only during a hand-over), `leased_by` (only while leased), `usb`, `settings`,
+`actions`, `limits`.
 
 - `id`: `sn:<serial>` when the serial matches `[A-Za-z0-9]{8,32}`, else `port:<usb path>`.
 - `support`: `tested`, `untested` or `unsupported`. An unsupported device has `model:
@@ -127,6 +132,29 @@ rebuilds from the reply. Revs of two connections are never compared.
 - `limits`: list path → maximum item count, where the camera has one.
 - Human output and logs show an `sn:` id or a serial as `…` and its last four characters;
   `--json` and the socket carry the full id.
+
+**Leases.** A `lease` gives one connection exclusive use of the device at a USB path, for the
+firmware updater (design spec M5):
+
+- `path` matches `[0-9]+-[0-9]+(\.[0-9]+)*`, the form of `usb.path`. No device needs to be
+  listed at it.
+- The reply `{}` comes once the daemon has stopped using the device at that path, within 15 s
+  of the request; else the reply is `camera` and no lease is held. From then on the daemon sends
+  nothing to whatever enumerates at that path.
+- A connection holds at most one lease. A path another connection holds is `busy`.
+- The lease ends only when its connection ends: closed by the holder, the holder's process
+  gone, or closed by the daemon. There is no release request and no timeout.
+- While leased, a supported entry carries `leased_by` (the `client` of the holder's `hello`),
+  `available: false` and `video_node: null`; `pending` is emptied. The start and the end each
+  send a `devices` event, then a `state` event with a new rev.
+- At the end `leased_by` goes: an `sn:` entry stays as an unplugged entry, a `port:` entry is
+  removed. From the next scan on the device at the path is a new plug-in, and it takes its
+  `sn:` entry back with a rev above every earlier one.
+- A device with the leased serial at another path gets a `port:` id; a leased entry is never
+  taken by a hand-over.
+
+The golden transcript `crates/obsbot-proto/tests/golden/lease.jsonl` shows a lease, `busy`
+and the release.
 
 ## 7. Descriptions
 

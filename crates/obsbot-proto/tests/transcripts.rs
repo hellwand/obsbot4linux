@@ -60,9 +60,17 @@ fn parse(name: &str, text: &str) -> Vec<ServerMessage> {
 }
 
 #[test]
-fn the_three_transcripts_exist() {
+fn the_four_transcripts_exist() {
     let names: Vec<String> = transcripts().into_iter().map(|(n, _)| n).collect();
-    assert_eq!(names, ["errors.jsonl", "hotplug.jsonl", "session.jsonl"]);
+    assert_eq!(
+        names,
+        [
+            "errors.jsonl",
+            "hotplug.jsonl",
+            "lease.jsonl",
+            "session.jsonl"
+        ]
+    );
 }
 
 #[test]
@@ -159,6 +167,67 @@ fn the_hand_over_is_three_events_in_order() {
     assert!(
         matches!(&msgs[at + 2], ServerMessage::Event(Event::State { device, .. }) if *device == new_id)
     );
+}
+
+/// M5 4.2 to 4.4: a lease shows as `leased_by` (the holder's `client`) with `available:false`
+/// and `video_node:null`, devices before state; `set` and `do` are `busy` naming the holder;
+/// at the end `leased_by` goes and the entry comes back through an ordinary plug-in.
+#[test]
+fn the_lease_transcript_shows_lease_busy_and_release() {
+    let (_, text) = transcripts()
+        .into_iter()
+        .find(|(n, _)| n == "lease.jsonl")
+        .unwrap();
+    let holder = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("> "))
+        .find_map(|json| match Request::from_line(json).unwrap().verb {
+            Verb::Hello(h) => Some(h.client),
+            _ => None,
+        })
+        .expect("the holder's hello");
+    let leases = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("> "))
+        .filter(|json| matches!(Request::from_line(json).unwrap().verb, Verb::Lease { .. }))
+        .count();
+    assert!(leases >= 1, "a lease request");
+    let msgs = parse("lease.jsonl", &text);
+    let lists: Vec<(usize, &Device)> = msgs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| match m {
+            ServerMessage::Event(Event::Devices { devices }) => Some((i, &devices[0])),
+            _ => None,
+        })
+        .collect();
+    let [(start, leased), (end, ended), (_, back)] = lists[..] else {
+        panic!("three devices events: lease start, lease end, plug-in")
+    };
+    assert_eq!(leased.leased_by.as_deref(), Some(holder.as_str()));
+    assert!(!leased.available && leased.video_node.is_none());
+    assert!(
+        matches!(&msgs[start + 1], ServerMessage::Event(Event::State { device, state, .. })
+            if *device == leased.id && !state.available),
+        "a state event follows the lease start"
+    );
+    let busy: Vec<&ErrorBody> = msgs[start..end]
+        .iter()
+        .filter_map(|m| match m {
+            ServerMessage::Reply(Reply {
+                body: ReplyBody::Error(e),
+                ..
+            }) if e.code == ErrorCode::Busy => Some(e),
+            _ => None,
+        })
+        .collect();
+    assert!(busy.len() >= 2, "set and do are busy while leased");
+    assert!(busy.iter().all(|e| e.message.ends_with(&holder)));
+    assert_eq!(ended.id, leased.id);
+    assert_eq!(ended.leased_by, None, "the lease end removes leased_by");
+    assert!(!ended.available, "an sn: entry stays as an unplugged entry");
+    assert_eq!(back.id, leased.id);
+    assert!(back.available && back.leased_by.is_none());
 }
 
 /// Public text (spec 8.5): a golden file may name the Tiny 2 Lite's own USB id (`fef9`) and

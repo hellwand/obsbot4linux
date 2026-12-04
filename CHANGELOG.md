@@ -5,6 +5,10 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `obsbot-proto`: the `lease` verb and the device field `leased_by` of protocol 2 (additive), for the firmware updater's device lease; the schema and `docs/protocol-2.md` describe them (#404).
+
 ## [1.2.0] - 2026-12-03
 
 Timed gimbal moves and a preset recall speed (#80); the white balance temperature is no longer

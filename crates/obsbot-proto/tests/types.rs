@@ -136,6 +136,72 @@ fn requests_parse_into_their_verbs() {
     );
 }
 
+/// M5 4.1: `lease` names a USB path and no device; anything but a USB path is refused as
+/// `invalid` at parse time, with the id, so no daemon code sees a path it could not match.
+#[test]
+fn a_lease_names_a_usb_path_and_nothing_else() {
+    let lease = Request::from_line(r#"{"id":2,"lease":{"path":"1-2.4"}}"#).unwrap();
+    assert_eq!(
+        lease.verb,
+        Verb::Lease {
+            path: "1-2.4".into()
+        }
+    );
+    assert_eq!(
+        lease.verb.device(),
+        None,
+        "a lease names a path, not a device"
+    );
+    assert_eq!(
+        serde_json::to_string(&lease).unwrap(),
+        r#"{"id":2,"lease":{"path":"1-2.4"}}"#
+    );
+    for path in [
+        "",
+        "sn:EXAMPLE0000001",
+        "port:3-2.1",
+        "3-2.",
+        "1-2.4:1.0",
+        "../3-2",
+    ] {
+        let line = serde_json::json!({"id": 3, "lease": {"path": path}}).to_string();
+        let err = Request::from_line(&line).unwrap_err();
+        assert_eq!(err.id, Some(RequestId::Int(3)), "{line}");
+        assert!(
+            err.message.contains("not a USB path"),
+            "{line}: {}",
+            err.message
+        );
+    }
+    let two = Request::from_line(r#"{"id":4,"live":[],"lease":{"path":"1-2"}}"#).unwrap_err();
+    assert!(
+        two.message.contains("more than one verb"),
+        "{}",
+        two.message
+    );
+    let no_path = Request::from_line(r#"{"id":5,"lease":{}}"#).unwrap_err();
+    assert!(no_path.message.contains("malformed"), "{}", no_path.message);
+}
+
+/// M5 4.2: `leased_by` is written only while a lease covers the entry, like `replaced_by`, so
+/// a device list without leases is byte for byte what 1.2 sent.
+#[test]
+fn leased_by_is_left_out_unless_a_lease_covers_the_entry() {
+    let line = GOLDEN
+        .lines()
+        .find(|l| l.starts_with("Device ") && l.contains("leased_by"))
+        .expect("a golden Device with leased_by");
+    let mut device: Device = serde_json::from_str(line.split_once(' ').unwrap().1).unwrap();
+    assert_eq!(
+        device.leased_by.as_deref(),
+        Some("obsbot4linux-updater 1.0")
+    );
+    assert!(!device.available, "a leased entry is not available");
+    device.leased_by = None;
+    let json = serde_json::to_string(&device).unwrap();
+    assert!(!json.contains("leased_by"), "{json}");
+}
+
 #[test]
 fn malformed_requests_are_refused_with_their_id_when_it_is_usable() {
     let cases = [

@@ -41,6 +41,7 @@ pub fn supported_device(
         video_node: found.video_node.clone(),
         available: true,
         replaced_by: None,
+        leased_by: None,
         usb: found.usb.clone(),
         description,
     }
@@ -65,6 +66,7 @@ pub fn unsupported_device(found: &Found) -> Device {
         video_node: found.video_node.clone(),
         available: true,
         replaced_by: None,
+        leased_by: None,
         usb: usb.clone(),
         description: Description::default(),
     }

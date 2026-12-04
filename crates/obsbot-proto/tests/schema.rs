@@ -31,6 +31,7 @@ fn schema_names_every_envelope_and_the_description_format() {
     let defs = schema["$defs"].as_object().expect("$defs");
     for name in [
         "Request",
+        "Lease",
         "Reply",
         "Event",
         "ErrorBody",

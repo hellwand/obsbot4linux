@@ -29,6 +29,16 @@ pub fn is_valid_serial(serial: &str) -> bool {
     (8..=32).contains(&serial.len()) && serial.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
+/// Whether a string is a USB device name in sysfs, the form of `usb.path` (4.2) and of the
+/// `lease` verb's path: `[0-9]+-[0-9]+(\.[0-9]+)*`, bus, then the port chain (`"3-2.1"`).
+pub fn is_usb_path(path: &str) -> bool {
+    let Some((bus, ports)) = path.split_once('-') else {
+        return false;
+    };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    digits(bus) && ports.split('.').all(digits)
+}
+
 /// `sn:<serial>`; the caller has checked the serial with [`is_valid_serial`].
 pub fn sn_id(serial: &str) -> String {
     format!("sn:{serial}")
@@ -69,6 +79,30 @@ mod tests {
             "only letters and digits"
         );
         assert!(!is_valid_serial(""));
+    }
+
+    #[test]
+    fn usb_paths_are_bus_then_port_chain() {
+        for good in ["3-2", "3-2.1", "1-2.4", "12-10.3.7"] {
+            assert!(is_usb_path(good), "{good}");
+        }
+        for bad in [
+            "",
+            "3",
+            "3-",
+            "-2",
+            "3-2.",
+            "3-.2",
+            "3-2..1",
+            "3-2.a",
+            "usb3-2",
+            "3-2-1",
+            "3-2.1 ",
+            "1-2.4:1.0",
+            "../3-2",
+        ] {
+            assert!(!is_usb_path(bad), "{bad:?}");
+        }
     }
 
     #[test]

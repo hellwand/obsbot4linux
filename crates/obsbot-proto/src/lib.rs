@@ -20,7 +20,7 @@ pub use description::{
     Action, Asleep, Bound, Description, Device, ExtensionUnit, Requirement, Setting, SettingType,
     Support, Unit, UnitSpec, Usb, Warning,
 };
-pub use ids::{RequestId, is_valid_serial, port_id, short_id, sn_id};
+pub use ids::{RequestId, is_usb_path, is_valid_serial, port_id, short_id, sn_id};
 pub use message::{
     Empty, ErrorBody, ErrorCode, Event, Hello, HelloOk, OkBody, Reply, ReplyBody, Request,
     RequestError, RevOk, RevState, ServerMessage, Verb,

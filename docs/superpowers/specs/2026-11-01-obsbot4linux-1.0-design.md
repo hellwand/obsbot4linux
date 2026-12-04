@@ -60,8 +60,9 @@ Success criteria (the release gate is section 10.6):
    different shape and one unknown device running together (section 5.12).
 
 Out of scope for 1.0: a second camera model (M4), the device lease for the firmware updater
-(M5), network cameras, the desktop app (own repository, own spec), a generated UI, and any
-command catalogue. Section 13 lists them.
+(M5, designed in `2026-12-04-obsbot4linux-m5-device-lease.md` beside this document), network
+cameras, the desktop app (own repository, own spec), a generated UI, and any command
+catalogue. Section 13 lists them.
 
 ## 2. Principles
 
@@ -132,8 +133,8 @@ crate never contain `obsbot-device` or `obsbot4linuxd`; a CI step checks this wi
 fake daemon in-process. All crates take `version`, `rust-version` and
 `license = "GPL-3.0-or-later"` from `[workspace.package]`.
 
-The firmware updater is a separate, private project. Whether it joins the workspace is
-decided with M5.
+The firmware updater is a separate, private project. It stays separate and depends on
+`obsbot-proto` by git tag, as the desktop app does (M5 D6, D7).
 
 ### 3.1 Layers inside obsbot-device
 
@@ -220,6 +221,7 @@ further connection is closed at once.
 | `set`   | `{"id","device","set":<patch>}`                                                       | `{"rev"}`                                                                                      |
 | `do`    | `{"id","device","do":"<action>","with":{…}}`                                          | `{"rev","result"?}`                                                                            |
 | `live`  | `{"id","live":["<topic>"…]}`                                                          | `{}`; replaces the connection's live list                                                      |
+| `lease` | `{"id","lease":{"path":"<usb path>"}}`                                                | `{}` once the device at that path is released (M5 4.1)                                        |
 
 `subscribe` defaults to `true` and `live` to `[]`. The first message on a connection must be
 `hello`. Requests that follow `hello` before its reply are kept and handled after the reply.
@@ -262,7 +264,7 @@ re-read the device before answering.
 | `conflict`           | valid, but the device's current state does not allow it: a `requires` condition not met, an empty preset slot, an unknown view id, no free view | –                                           |
 | `unavailable`        | a `set` or `do` for a device that is unplugged                                                                                                  | –                                           |
 | `asleep`             | the camera is asleep and the description marks the setting or action `asleep: ignored`                                                          | –                                           |
-| `busy`               | 32 requests are already queued for the device (the lease of M5 will use it too)                                                                 | –                                           |
+| `busy`               | 32 requests are already queued for the device, or the device is leased (M5 4.1, 4.3)                                                            | –                                           |
 | `camera`             | the camera refused or did not answer within the transport timeouts (section 5.8), the device node stayed locked, or the 15 s deadline passed    | `rev`, `applied:[paths]`, `failed:"<path>"` |
 | `internal`           | a daemon bug                                                                                                                                    | –                                           |
 
@@ -280,12 +282,14 @@ re-read the device before answering.
    answers at once: `busy`, `unknown_device`; every request for an unavailable device, and
    every request still queued when its device becomes unavailable (5.6): `get` from its
    published state, `set` and `do` with `unavailable`; every request for an unsupported
-   device (`get` from its fixed state, `set` and `do` with
-   `unsupported_device`). A stop (an action the model marks as a stop; on the Tiny 2 Lite
-   `gimbal.stop` and `zoom.stop`) is taken before every queued request, is accepted even
-   when 32 requests are already queued (it is never answered `busy`), and is answered when
-   the camera accepted it. Requests for different devices may be answered in any order.
-   Requests may be pipelined.
+   device (`get` from its fixed state, `set` and `do` with `unsupported_device`); every
+   request for a leased device, and every request still queued when its lease starts (`get`
+   from its frozen published state, `set` and `do`, stops included, with `busy`; M5 4.3). A
+   stop (an action the model marks as a stop; on the Tiny 2 Lite `gimbal.stop` and
+   `zoom.stop`) is taken before every queued request, is accepted even when 32 requests are
+   already queued (a full queue never makes it `busy`), and is answered when the camera
+   accepted it. Requests for different devices may be answered in any order. Requests may be
+   pipelined.
 3. For a `set` or `do` that changes state, the daemon sends the state event to every
    subscribed connection that receives it (rule 8), the requester included, **before** the
    reply. The reply's `rev` is the rev of the first state that reflects the request: that
@@ -312,10 +316,11 @@ re-read the device before answering.
    `preset.recall`, `view.go`, `zone.go_return`, `hand.go_return`, `power_on.go`) reply
    when the camera accepted the command. The state shows measured values (pose, zoom
    factor), so it moves through later events.
-7. Additive changes (fields, actions, models, enum values, live topics, setting types,
-   units) keep `protocol: 2`. A breaking change raises the number. Clients ignore unknown
-   fields and unknown event types, show unknown enum values as raw text, show settings of an
-   unknown type read-only as text, and treat an unknown error code as `internal`.
+7. Additive changes (fields, verbs, actions, models, enum values, live topics, setting
+   types, units) keep `protocol: 2`. A breaking change raises the number. Clients ignore
+   unknown fields and unknown event types, show unknown enum values as raw text, show
+   settings of an unknown type read-only as text, and treat an unknown error code as
+   `internal`.
 8. **Live topics.** The description names a live topic for each volatile leaf (section 4.2).
    A state change that touches only volatile leaves, and that no request caused, is sent
    only to connections whose live list holds one of their topics. Every other connection
@@ -354,7 +359,7 @@ events that follow.
 
 ```
 Device = { id, name, model, support, serial, firmware, video_node, available,
-           replaced_by?, usb, settings{<leaf path> → Setting},
+           replaced_by?, leased_by?, usb, settings{<leaf path> → Setting},
            actions{<name> → Action}, limits{<list path> → max items} }
 
 usb = { vendor, product, product_name, bcd_device, path, serial_present,
@@ -387,6 +392,8 @@ Device fields:
 - `serial`, `firmware`: as the camera reported them, or `null`.
 - `video_node`: `/dev/videoN` of the device's video node with sysfs index 0, or `null`. A
   USB device with several video nodes is one entry.
+- `leased_by`: present only while a lease covers the entry (M5 4.2): the `client` string of
+  the holder's `hello`. The entry is then `available:false` with `video_node:null`.
 - `usb`: read from sysfs at enumeration, never from the camera. `serial_present` says
   whether the USB descriptor has a serial string; the string itself is never in `usb`.
   `devices --report` prints this object (section 6.2). Formats, as sysfs gives them:
@@ -777,10 +784,11 @@ connection for events.
   registry. A match becomes a supported device; its worker opens the node with index 0. A
   miss becomes an unsupported device (5.4). The product string is never used for matching:
   the camera can rename itself.
-- `available` changes only here: true when a device appears, false when its sysfs entry is
-  gone. A failed read never sets `available:false` and never drops the identity; it shows in
-  `unread` or as a `camera` error. A read that fails because the node is gone is reported at
-  once, without waiting for the answer timeout.
+- `available` changes only here and at the start and end of a lease (M5 4.2, 4.4): true when
+  a device appears, false when its sysfs entry is gone or a lease starts. A failed read
+  never sets `available:false` and never drops the identity; it shows in `unread` or as a
+  `camera` error. A read that fails because the node is gone is reported at once, without
+  waiting for the answer timeout.
 - On unplug an `sn:` entry stays listed with `available:false` while the daemon runs; a
   `port:` entry is removed. The re-plugged device takes its old `sn:` entry once its
   identity is read (5.5).
@@ -847,6 +855,8 @@ requests for it at once (4.1 rule 2): `get` from the fixed state, `set` and `do`
   are the same. Requests already queued run on and are answered as usual; their events
   carry the `sn:` id. Requests that arrive for the old id after event 1 are answered
   `unknown_device`. Clients move their selection.
+- **Leased entries** (M5 5): a leased entry is never taken by a hand-over. A device with the
+  same serial at another path gets a `port:` id for that plug-in, as under the duplicate rule.
 
 ### 5.6 Worker and write path
 
@@ -941,10 +951,11 @@ requests for it at once (4.1 rule 2): `get` from the fixed state, `set` and `do`
 | `CLIENT_REPLY_TIMEOUT` | 30 s, in the client library                                                                                       | the client reports a lost daemon (CLI exit 4)                                       |
 | `ACCEPT_BACKOFF`       | 100 ms after a failed accept                                                                                      | –                                                                                   |
 
-The per-operation lock on the video node is kept from 0.13: a second process that talks to
-the same camera (a second user's daemon, the firmware updater) takes turns with the daemon
-on single frames. One daemon per camera is assumed. The kernel's own UVC control timeout
-bounds each control transfer; its value is camera item CAM-29.
+The per-operation lock on the video node is kept from 0.13: a second process that takes the
+same lock (a second user's daemon) takes turns with the daemon on single frames. The
+firmware updater does not take it; it holds a lease instead (M5), and the daemon sends
+nothing to a leased path. One daemon per camera is assumed. The kernel's own UVC control
+timeout bounds each control transfer; its value is camera item CAM-29.
 
 ### 5.9 Single instance, shutdown, failures
 
@@ -977,8 +988,8 @@ bounds each control transfer; its value is camera item CAM-29.
   daemon older than 1.0 is running: restart it or log out") and exits 4. Clients never stop
   or restart a daemon.
 - Hardening in 1.0: `NoNewPrivileges=yes` in the service unit. Other lines come after 1.0.
-- A firmware update requires `obsbot4linux.socket` and `obsbot4linux.service` stopped until
-  M5 defines the lease.
+- A firmware update no longer requires `obsbot4linux.socket` and `obsbot4linux.service`
+  stopped: the updater holds a lease on the camera's USB path for the flash (M5).
 - The daemon reads and writes no file except its socket and its lock file.
 
 ### 5.11 Logs
@@ -1111,11 +1122,15 @@ for msg in rx { match msg? { Incoming::Reply { id, .. } => …, Incoming::Event(
   reconnect (4.1).
 - Public enums are `#[non_exhaustive]`, so additive protocol changes do not break Rust
   callers.
+- `Client::lease(path)` takes a lease (M5 6), and `Client::closed()` reports, without
+  waiting, whether the connection, and with it the lease, has ended.
 
 ### 6.2 CLI (obsbot4linux)
 
-The CLI is generic. It maps 1:1 onto protocol 2, so a new model or setting needs no CLI
-change. There are no per-feature subcommands and no shortcuts.
+The CLI is generic. It maps 1:1 onto protocol 2, except `lease`, which is for the updater
+(M5 6), so a new model or setting needs no CLI change. The device line and the `status`
+header print `leased by <client>` in place of `unavailable` for a leased device. There are
+no per-feature subcommands and no shortcuts.
 
 ```
 obsbot4linux status                               state of one device, grouped
@@ -2225,8 +2240,10 @@ the protocol number and the major version.
 
 - **M4:** the first captured second model (Tiny 3 or Tiny 3 Lite, whichever arrives),
   through 8.7, plus what it shows the seam lacks (contract changes, 10.7).
-- **M5:** the device lease for the firmware updater (`busy` is reserved for it); whether the
-  updater joins the workspace, and the packaging of its udev rule.
+- **M5:** the device lease for the firmware updater, designed in
+  `2026-12-04-obsbot4linux-m5-device-lease.md`. The updater stays a separate, private
+  repository and does not join the workspace; its udev rule stays in that repository and
+  obsbot4linux packages never ship it (M5 D7, D8).
 - A command catalogue, only once two real models show duplicated tables.
 - Models without a unit in hand and captures are off the roadmap.
 - A generated UI (presentation metadata in the description), only with a consumer.
@@ -2499,3 +2516,12 @@ on its own.
 | 127 | 2026-12-03 | Groups not kept asleep | a group not read while asleep keeps its last values with no mark (4.2, 5.7) | a group that is not read asleep and that the camera does not keep (`kept_asleep: false`: the Tiny 2 Lite's live pose and target) is `unread` from the read that shows the camera asleep until the first read after the wake, last values kept; `on_air` is read while asleep (4.2, 5.7, 8.2, 8.8) | the state presented the last awake tilt (10.2) while the camera reported -85, with `unread` holding only the target (#377) | measured 2026-12-03 (Tiny 2 Lite, firmware 6.2.8.1): of 69 leaves only the pose changed asleep, every settings group kept its values across two sleeps, `on_air` answered every asleep read; the target was not measurable (Static), not answered asleep in CS-1, #377 |
 | 128 | 2026-12-03 | V4L2 controls                                    | the daemon is the only path to the camera besides the standard UVC controls (2)                                                                                                                                                                           | six short commands are also offered as V4L2 menu controls, installed by a udev-run helper; the daemon reports their effect as camera state (2, 5.13)                                                                                                                                                                                                                                                                                                                                                                                        | #66 asks for the short commands in OBS and other V4L2 applications without the daemon; the mappings leave the daemon's frames unchanged                                                                                                                                                                                                                 | measured 2026-12-03 (Tiny 2 Lite, asleep, LED only): the mapping, the write, the cache and the unchanged state; the awake measurement of all six is a release condition                                                                                                                                                             |
 | 129 | 2026-12-03 | White balance temperature under automatic white balance | `image.white_balance.temperature` is read every 5 s and has the live topic `auto`; under automatic white balance the state shows uvcvideo's value (4.3) | the temperature is read only while `image.white_balance.auto` is false; else it is `unread` and has no live topic (4.2, 4.3, 8.8); the Tiny 2 Lite has only the topics `pose` and `target` | uvcvideo caches the control (GET_INFO without auto-update) and the daemon cannot read fresh: after a manual 2500 K and automatic white balance on again it read 2500, also fresh after a rebind, and did not follow scene changes | measured 2026-12-03 (obsbot-notes/2026-12-03-1-2-backlog/i386/findings.md), #386 |
+| 130 | 2026-12-04 | Section 1 and 13: M5 | M5 is out of scope; whether the updater joins the workspace and how its udev rule is packaged is decided with M5 (1, 13) | M5 is designed in `2026-12-04-obsbot4linux-m5-device-lease.md`; the updater stays a separate, private repository and keeps its udev rule, which obsbot4linux packages never ship (1, 13) | the rule grants raw USB access to every Tiny 2 Lite, which only the updater needs; the updater needs only `obsbot-proto` | M5 design spec (2026-12-04), #404 |
+| 131 | 2026-12-04 | Section 3: the updater beside the workspace | whether the updater joins the workspace is decided with M5 (3) | it stays separate and depends on `obsbot-proto` by git tag, as the desktop app does (3) | the dependency direction stays public ← private; the CLI's dependency check is not affected | M5 design spec (2026-12-04), #404 |
+| 132 | 2026-12-04 | 4.1: the `lease` verb | five verbs; `busy` only for a full queue (the lease reserved for it); rule 2 without leases; rule 7 without verbs | the verbs table has `lease`; rule 2 answers requests for a leased device at once (`get` from the frozen state, `set` and `do`, stops included, `busy`); the `busy` row adds "or the device is leased"; rule 7 lists verbs as additive (4.1, `docs/protocol-2.md` 2, 4, 5, 6) | the updater needs exclusive use of one camera while the daemon runs; an old daemon answers an unknown verb `invalid`, so protocol stays 2 | M5 design spec (2026-12-04), #404 |
+| 133 | 2026-12-04 | 4.2: `leased_by` | `Device` has `replaced_by` as its only optional daemon field | `Device.leased_by` (the holder's `client`) is present only while a lease covers the entry, with `available:false` and `video_node:null` (4.2) | clients that know only `available` block a leased device without a change; `leased_by` says why | M5 design spec (2026-12-04), #404 |
+| 134 | 2026-12-04 | 5.3: `available` and the lease | `available` changes only at enumeration and unplug | it also changes at the start and end of a lease (5.3) | a leased device cannot be served | M5 design spec (2026-12-04), #404 |
+| 135 | 2026-12-04 | 5.5: no hand-over to a leased entry | an unavailable `sn:` entry is taken by the device with its serial | a leased entry is never taken by a hand-over; a device with the leased serial at another path gets a `port:` id for that plug-in (5.5) | the leased entry stands for the camera being flashed | M5 design spec (2026-12-04), #404 |
+| 136 | 2026-12-04 | 5.8: the updater and the node lock | the updater "takes turns" with the daemon on single frames | the updater holds a lease, and the daemon sends nothing to a leased path (5.8) | the updater opens the video node without the daemon's lock, so the sentence was not true | M5 design spec (2026-12-04), #404 |
+| 137 | 2026-12-04 | 5.10: no stopped units for a flash | a firmware update requires `obsbot4linux.socket` and `obsbot4linux.service` stopped until M5 | the lease replaces stopping the units (5.10) | the widget and other clients keep working during a flash | M5 design spec (2026-12-04), #404 |
+| 138 | 2026-12-04 | 6.1, 6.2: client and CLI for the lease | the CLI maps 1:1 onto protocol 2; the client has no lease | `Client::lease` and `Client::closed()`; the CLI maps 1:1 except `lease` and prints `leased by <client>` in the device line and the `status` header (6.1, 6.2) | only the updater needs a lease; a CLI command would be added only for a second tool | M5 design spec (2026-12-04), #404 |

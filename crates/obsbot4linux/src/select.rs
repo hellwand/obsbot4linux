@@ -108,6 +108,7 @@ pub(crate) mod tests {
             video_node: Some("/dev/video0".into()),
             available,
             replaced_by: None,
+            leased_by: None,
             usb: Usb {
                 vendor: "3564".into(),
                 product: "fa00".into(),

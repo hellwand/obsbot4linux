@@ -87,6 +87,7 @@ fn device(id: &str, name: &str, model: &str, support: Support, product: &str, po
         video_node: Some(format!("/dev/video{}", 100 + 2 * port)),
         available: true,
         replaced_by: None,
+        leased_by: None,
         usb: Usb {
             vendor: "3564".into(),
             product: product.into(),

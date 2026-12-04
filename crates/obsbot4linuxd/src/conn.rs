@@ -258,6 +258,13 @@ fn later_line(
             out.send(ok_line(&id, OkBody::Empty(Empty {})));
             return;
         }
+        Verb::Lease { .. } => {
+            out.send(error_line(
+                Some(&id),
+                error(ErrorCode::Invalid, "lease is not supported yet"),
+            ));
+            return;
+        }
         Verb::Get { device, paths } => (device, Work::Get(paths)),
         Verb::Set { device, patch } => (device, Work::Set(patch)),
         Verb::Do {

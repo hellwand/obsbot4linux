@@ -82,16 +82,22 @@ pub enum Verb {
     Live {
         topics: Vec<String>,
     },
+    /// Exclusive use of the device at a USB path (`usb.path`, `"3-2.1"`) for as long as the
+    /// connection lasts: the daemon sends it nothing and answers `set` and `do` for it `busy`.
+    /// The path is checked with [`is_usb_path`](crate::is_usb_path) when a line is parsed.
+    Lease {
+        path: String,
+    },
 }
 
 impl Verb {
-    /// The device id a device request names; `None` for `hello` and `live`.
+    /// The device id a device request names; `None` for `hello`, `live` and `lease`.
     pub fn device(&self) -> Option<&str> {
         match self {
             Verb::Get { device, .. } | Verb::Set { device, .. } | Verb::Do { device, .. } => {
                 Some(device)
             }
-            Verb::Hello(_) | Verb::Live { .. } => None,
+            Verb::Hello(_) | Verb::Live { .. } | Verb::Lease { .. } => None,
         }
     }
 }
@@ -134,6 +140,17 @@ struct WireRequest {
     with: Option<Params>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     live: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lease: Option<Lease>,
+}
+
+/// The object of the `lease` verb.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Lease {
+    /// The USB device name in sysfs (`usb.path` of a device, `"3-2.1"`). No device needs to be
+    /// listed at it.
+    #[schemars(pattern(r"^[0-9]+-[0-9]+(\.[0-9]+)*$"))]
+    path: String,
 }
 
 /// `Some(None)` for an explicit `null`, `None` for a missing field.
@@ -189,6 +206,7 @@ impl TryFrom<WireRequest> for Request {
             w.set.is_some(),
             w.act.is_some(),
             w.live.is_some(),
+            w.lease.is_some(),
         ];
         let id = w.id.clone();
         match verbs.iter().filter(|v| **v).count() {
@@ -220,6 +238,17 @@ impl TryFrom<WireRequest> for Request {
                 action,
                 params: w.with.unwrap_or_default(),
             }
+        } else if let Some(lease) = w.lease {
+            if !crate::is_usb_path(&lease.path) {
+                return Err(fail(
+                    Some(id),
+                    &format!(
+                        "lease.path: {:?} is not a USB path such as 3-2.1",
+                        lease.path
+                    ),
+                ));
+            }
+            Verb::Lease { path: lease.path }
         } else {
             Verb::Live {
                 topics: w.live.unwrap_or_default(),
@@ -240,6 +269,7 @@ impl From<&Request> for WireRequest {
             act: None,
             with: None,
             live: None,
+            lease: None,
         };
         match &r.verb {
             Verb::Hello(h) => w.hello = Some(h.clone()),
@@ -250,6 +280,7 @@ impl From<&Request> for WireRequest {
                 w.with = (!params.is_empty()).then(|| params.clone());
             }
             Verb::Live { topics } => w.live = Some(topics.clone()),
+            Verb::Lease { path } => w.lease = Some(Lease { path: path.clone() }),
         }
         w
     }
@@ -277,7 +308,8 @@ impl JsonSchema for Request {
         let mut schema = WireRequest::json_schema(generator);
         schema.insert(
             "description".into(),
-            "One request line: `id` and exactly one verb (`hello`, `get`, `set`, `do`, `live`). \
+            "One request line: `id` and exactly one verb (`hello`, `get`, `set`, `do`, `live`, \
+             `lease`). \
              `get`, `set` and `do` name a `device`; `with` holds the parameters of `do`."
                 .into(),
         );

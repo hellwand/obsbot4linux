@@ -38,6 +38,10 @@ pub struct Device {
     /// Set only on the old `port:` entry during an identity hand-over (5.5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaced_by: Option<String>,
+    /// Set only while a `lease` covers the entry: the `client` of the holder's `hello` (M5).
+    /// The entry is then `available: false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leased_by: Option<String>,
     pub usb: Usb,
     #[serde(flatten)]
     pub description: Description,
