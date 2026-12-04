@@ -5,6 +5,11 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+## [1.3.0-rc.1] - 2026-12-04
+
+This is a release candidate: the daemon can lend a camera to the firmware updater, so a
+firmware update no longer needs the daemon stopped (#404, #405, #406).
+
 ### Added
 
 - `obsbot-proto`: the `lease` verb and the device field `leased_by` of protocol 2 (additive), for the firmware updater's device lease; the schema and `docs/protocol-2.md` describe them. Code that builds a `Device` itself adds `leased_by: None` (#404).
