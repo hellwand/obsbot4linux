@@ -5,6 +5,12 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+## [1.4.0-rc.1] - 2026-12-04
+
+This is a release candidate: a preset can store a tracking mode (#105). The modes static, normal,
+close_up and keep are measured on the camera; the other modes are read from the firmware and
+are to be confirmed live before 1.4.0.
+
 ### Added
 
 - Tiny 2 Lite: a preset can carry a tracking mode that the camera applies when the preset is recalled: `do preset.save slot=N mode=close_up`, or `do preset.set_mode slot=N mode=normal` for a stored preset (`keep` leaves the mode as it is on recall). Modes: static, normal, upper_body, close_up, headless, lower_body, group; static, normal, close_up and keep are measured on the camera, the others are read from the firmware. The camera cannot report the mode back, so it shows nowhere in the state. The same write sets the other per-preset values of that block to "unset", as the vendor app does when it clears a preset's actions; what they control is not measured (#105).
