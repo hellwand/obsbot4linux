@@ -5,6 +5,11 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+## [1.5.0-rc.1] - 2026-12-05
+
+This is a release candidate: the start picture settings (#89) and the camera's USB name (#90). Both
+are measured on the camera; the tool's own write path is to be confirmed live before 1.5.0.
+
 ### Added
 
 - Tiny 2 Lite: the start picture settings, `power_on.settings.*`: tracking profile, focus mode and region, exposure mode, metering and compensation, white balance mode and temperature, contrast, saturation, sharpness and hue that the camera applies at power-on. They are read from the initial-state block and written into it, one leaf at a time, keeping every other byte (a second write of the block waits 0.5 s after the one before, the time its read was measured after); `null` means "not set" (the camera keeps the live value at power-on), and `set <leaf>=null` clears one. A USB re-plug applied each written value (measured 2026-12-05). The manual focus and exposure and the automatic white balance only read: their names are inferred and they were never seen applied. This reverses PX-U-19 (#89).
