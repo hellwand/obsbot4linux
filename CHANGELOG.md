@@ -5,6 +5,11 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+## [1.5.0-rc.2] - 2026-12-05
+
+Second release candidate: the rc.1 check on the camera found that a start setting's mode written
+alone could store an incomplete group, which made the camera skip the rest of the block at power-on.
+
 ### Changed
 
 - Docs: a camera restart from `usb.name` applies the start settings (`power_on.settings.*`) as a USB re-plug does (measured 2026-12-05 in the 1.5.0-rc.1 check) (#89).
