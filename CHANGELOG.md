@@ -5,40 +5,29 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
-### Changed
+## [1.5.0] - 2026-12-05
 
-- Tiny 2 Lite: the start white balance (power_on.settings.image.white_balance.*) can only be read and cleared (null): measured in the 1.5.0-rc.2 check, a block with manual white balance at 5000 K made the camera apply none of the start settings at power-on, while 3800 K applied; which temperatures the firmware takes is unknown (#89).
-- Tiny 2 Lite: the fill of a start setting's group (1.5.0-rc.2) no longer covers the white balance: only `power_on.settings.exposure.mode=auto` and `power_on.settings.focus.mode=continuous` store their whole group; nothing writes the white balance bytes but `power_on.settings.image.white_balance.auto=null`, which clears the group (#89). Anyone who set `power_on.settings.image.white_balance.auto=false` with 1.5.0-rc.2 holds manual white balance at 5000 K in the camera, which makes it apply no start setting, and every later exposure or focus mode write copies those bytes back: run `obsbot4linux set power_on.settings.image.white_balance.auto=null` to recover (#89).
-- `obsbot-proto`: `writable_null` may stand on a read-only leaf: `null` (clearing it) is then the only value a `set` accepts, and any other value is refused as read-only (`invalid`). Such a leaf has `asleep` and `settle_ms` as a writable one. The validator, `describe`, the command line, the completions and `scripts/check-model.sh` (the `null` row alone, no row while the leaf holds a value) follow it (#89).
-
-## [1.5.0-rc.2] - 2026-12-05
-
-Second release candidate: the rc.1 check on the camera found that a start setting's mode written
-alone could store an incomplete group, which made the camera skip the rest of the block at power-on.
-
-### Changed
-
-- Docs: a camera restart from `usb.name` applies the start settings (`power_on.settings.*`) as a USB re-plug does (measured 2026-12-05 in the 1.5.0-rc.1 check) (#89).
-
-### Fixed
-
-- Tiny 2 Lite: a start setting's mode written alone now stores its whole group: `power_on.settings.exposure.mode=auto` also stores the metering and compensation, `power_on.settings.focus.mode=continuous` the focus region, `power_on.settings.image.white_balance.auto=false` the temperature, each from the camera's live value where its byte holds none yet (else the live leaf's default: compensation 9, 5000 K; a region that is not known refuses the write, nothing is stored). A value already stored stays, and `null` still clears the group. Measured in the 1.5.0-rc.1 check: an incomplete exposure group (metering byte `ff`) made the camera apply metering 255 and skip the rest of the block at power-on (#89).
-
-## [1.5.0-rc.1] - 2026-12-05
-
-This is a release candidate: the start picture settings (#89) and the camera's USB name (#90). Both
-are measured on the camera; the tool's own write path is to be confirmed live before 1.5.0.
+The start picture settings (#89) and the camera's USB name (#90). Tested on the camera: start
+settings written from Linux were applied at a USB re-plug, and a rename restarted the camera and
+came back with the new name. Release candidates 1.5.0-rc.1 and rc.2 were checked on the camera; what
+those checks found is fixed here. Works with obsbot4linux-dux (widget) 1.3.0, which does not show
+the new settings.
 
 ### Added
 
-- Tiny 2 Lite: the start picture settings, `power_on.settings.*`: tracking profile, focus mode and region, exposure mode, metering and compensation, white balance mode and temperature, contrast, saturation, sharpness and hue that the camera applies at power-on. They are read from the initial-state block and written into it, one leaf at a time, keeping every other byte (a second write of the block waits 0.5 s after the one before, the time its read was measured after); `null` means "not set" (the camera keeps the live value at power-on), and `set <leaf>=null` clears one. A USB re-plug applied each written value (measured 2026-12-05). The manual focus and exposure and the automatic white balance only read: their names are inferred and they were never seen applied. This reverses PX-U-19 (#89).
+- Tiny 2 Lite: the start picture settings, `power_on.settings.*`: tracking profile, focus mode and region, exposure mode, metering and compensation, contrast, saturation, sharpness and hue that the camera applies at power-on, and the white balance stored there. They are read from the initial-state block and written into it, one leaf at a time, keeping every other byte (a second write of the block waits 0.5 s after the one before, the time its read was measured after); `null` means "not set" (the camera keeps the live value at power-on), and `set <leaf>=null` clears one. A USB re-plug applied each written value (measured 2026-12-05). `power_on.settings.exposure.mode=auto` and `power_on.settings.focus.mode=continuous` store their whole group: the metering and compensation, or the focus region, come from the camera's live value where none is stored yet (compensation else 9; an unknown region refuses the write), because an incomplete group was measured to be applied as metering 255. The manual focus and exposure only read: their names are inferred and they were never seen applied. This reverses PX-U-19 (#89).
+- Tiny 2 Lite: the start white balance (`power_on.settings.image.white_balance.*`) can only be read and cleared (`null`): in the camera checks a block with manual white balance at 5000 K was not applied at all at power-on, while 3800 K was; why is not settled (the firmware takes 2000–10000 K), so the tool does not write it (#89).
 - Tiny 2 Lite: `power_on.start.mode=upper_body` (applied at power-on with a person in view, measured 2026-12-05; PX-U-18 stands for the other modes) (#89).
-- `obsbot-proto`: the setting field `writable_null` (additive): a `set` may write `null` to clear a stored setting; and `writable` on a bool that accepts only one value. The validator, the schema, `describe`, the command line (`set <leaf>=null`), the completions and `scripts/check-model.sh` (a `null` row, and the restore of an unset leaf) follow it. Code that builds a `Setting` itself adds `writable_null: false` (#89).
-- Tiny 2 Lite: `usb.name`, the camera's USB name (the string of its video control interface; Linux shows its first 11 characters in the V4L2 card name `OBSBOT Tiny 2 Lite: <name>`). 1–31 characters (letters, digits, space and `._()-`, no space at either end; 31 is the longest name measured, the firmware buffer's 57 was never tried); every write restarts the camera (gone after 1–2 s, back after 17–18 s, measured 2026-12-05), and the default `OBSBOT Tiny 2 Lite StreamCamera` written back restores it. The USB product name, the product id and the `/dev/v4l/by-id` path stay. Only the name: the USB transfer mode (isochronous) was left out, because by a reading of the firmware it overwrites the name and offers no MJPEG 4K, and a camera that did not come back in that mode could not be reached to switch it back. `scripts/check-model.sh --destructive` writes the name and back as two restart rows (#90).
+- Tiny 2 Lite: `usb.name`, the camera's USB name (the string of its video control interface; Linux shows its first 11 characters in the V4L2 card name `OBSBOT Tiny 2 Lite: <name>`). 1–31 characters (letters, digits, space and `._()-`, no space at either end; 31 is the longest name measured, the firmware buffer's 57 was never tried); every write restarts the camera (gone after 1–2 s, back after about 20 s, measured 2026-12-05), and the default `OBSBOT Tiny 2 Lite StreamCamera` written back restores it. The USB product name, the product id and the `/dev/v4l/by-id` path stay. Only the name: the USB transfer mode (isochronous) was left out, because by a reading of the firmware it overwrites the name and offers no MJPEG 4K, and a camera that did not come back in that mode could not be reached to switch it back. `scripts/check-model.sh --destructive` writes the name and back as two restart rows (#90).
+- `obsbot-proto`: the setting field `writable_null` (additive): a `set` may write `null` to clear a stored setting; on a read-only leaf `null` is then the only value a `set` accepts. And `writable` on a bool that accepts only one value. The validator, the schema, `describe`, the command line (`set <leaf>=null`), the completions and `scripts/check-model.sh` follow it. Code that builds a `Setting` itself adds `writable_null: false` (#89).
 
 ### Changed
 
 - `obsbot-proto`: the validator refuses a `set` that names a leaf with `warning: restart` together with another leaf (`invalid`): the other leaf would reach a camera that is restarting. This also applies to `audio.enabled` (#90).
+
+### Upgrading from a release candidate
+
+- Anyone who set `power_on.settings.image.white_balance.auto=false` with 1.5.0-rc.2 holds manual white balance at 5000 K in the camera: run `obsbot4linux set power_on.settings.image.white_balance.auto=null` (#89).
 
 ## [1.4.0] - 2026-12-04
 
