@@ -17,6 +17,8 @@ use crate::models::tiny2lite::decode::{self, byte_of};
 use crate::models::tiny2lite::model::Memory;
 use crate::models::tiny2lite::plan::{FRAMED, SHORT, TRACKING};
 use crate::models::tiny2lite::presets;
+use obsbot_proto::Description;
+use obsbot_proto::validate::{Fit, check_value};
 use serde_json::Value;
 use std::thread::sleep;
 use std::time::Instant;
@@ -108,9 +110,10 @@ fn stored_area_max(link: &mut Link, leaf: &str, ctx: &Ctx) -> Result<f64> {
 }
 
 /// The bytes of the initial-state block that a start picture setting (#89) writes: (offset,
-/// byte) pairs, only that leaf's own bytes. `null` writes the group's "not set": `ff`, and
-/// for the exposure group `ff` at byte 6 and `80` at byte 8 (capture 08). The tracking profile
-/// has the block's own encoding (sport is 1 there, 2 live), never the live encoder's.
+/// byte) pairs, only that leaf's own bytes (a mode's write adds the rest of its group,
+/// [`whole_group`]). `null` writes the group's "not set": `ff`, and for the exposure group
+/// `ff` at byte 6 and `80` at byte 8 (capture 08). The tracking profile has the block's own
+/// encoding (sport is 1 there, 2 live), never the live encoder's.
 pub fn start_setting(leaf: &str, v: &Value) -> Result<Vec<(usize, u8)>> {
     use decode::start::*;
     let enum_or_unset = |table: &[(&str, u8)], at: usize| -> Result<Vec<(usize, u8)>> {
@@ -169,6 +172,91 @@ pub fn start_setting(leaf: &str, v: &Value) -> Result<Vec<(usize, u8)>> {
     }
 }
 
+/// A start setting's mode and the leaves of its group that the camera's handler reads only
+/// under it, each with the live leaf whose value fills it ([`whole_group`]).
+pub const GROUPS: [(&str, &[(&str, &str)]); 3] = [
+    (
+        "power_on.settings.focus.mode",
+        &[("power_on.settings.focus.region", "focus.region")],
+    ),
+    (
+        "power_on.settings.exposure.mode",
+        &[
+            ("power_on.settings.exposure.region", "exposure.region"),
+            (
+                "power_on.settings.exposure.compensation",
+                "exposure.compensation",
+            ),
+        ],
+    ),
+    (
+        "power_on.settings.image.white_balance.auto",
+        &[(
+            "power_on.settings.image.white_balance.temperature",
+            "image.white_balance.temperature",
+        )],
+    ),
+];
+
+/// The bytes a start setting's mode `leaf` = `v` adds to its own `patch` of `block` (the block
+/// read by `0x3e84`), so that the stored group is whole: the camera applies a set mode with
+/// its dependent bytes as they are, and an exposure group with byte 7 `ff` made it apply
+/// region 255 and skip the rest of the block (measured in the 1.5.0-rc.1 check, 2026-12-05).
+/// A dependent that already holds a value its leaf can have stays; any other (the group's
+/// "not set" included) takes the camera's live value of the matching live leaf, from
+/// `live`, the model's last reads, else that leaf's default in `desc`, in the block's
+/// encoding ([`start_setting`]). Neither known: refused, the block is not written. A
+/// dependent in the same patch comes after its mode (`requires`) and writes its own bytes
+/// over the filled ones. A null mode and the other leaves add nothing.
+pub fn whole_group(
+    desc: &Description,
+    live: &obsbot_proto::Values,
+    leaf: &str,
+    v: &Value,
+    block: &[u8],
+    patch: &[(usize, u8)],
+) -> Result<Vec<(usize, u8)>> {
+    let Some((_, dependents)) = GROUPS.iter().find(|(mode, _)| *mode == leaf) else {
+        return Ok(Vec::new());
+    };
+    if v.is_null() {
+        return Ok(Vec::new());
+    }
+    // the block as this write stores it, read as the camera's handler reads it
+    let mut next = block.to_vec();
+    for (at, b) in patch {
+        if let Some(x) = next.get_mut(*at) {
+            *x = *b;
+        }
+    }
+    if next.len() < decode::start::IMAGE + decode::START_IMAGE.len() {
+        return Err(CameraError::NoAnswer(
+            "query 0x3e84: the initial-state block is short".into(),
+        ));
+    }
+    let stored = decode::start_settings(&next);
+    let mut fill = Vec::new();
+    for (dependent, from) in *dependents {
+        let setting = &desc.settings[*dependent];
+        let usable = |x: &Value| !x.is_null() && check_value(setting, x, Fit::Write).is_ok();
+        if stored.get(*dependent).is_some_and(usable) {
+            continue;
+        }
+        let value = live
+            .get(*from)
+            .filter(|x| usable(x))
+            .or_else(|| desc.settings[*from].default.as_ref().filter(|x| usable(x)))
+            .ok_or_else(|| {
+                CameraError::Io(format!(
+                    "not sent: {leaf} stores its group whole and takes {dependent} from the \
+                     camera's {from}, which is not known; set {from} first"
+                ))
+            })?;
+        fill.extend(start_setting(dependent, value)?);
+    }
+    Ok(fill)
+}
+
 /// The initial-state block by `0x3e84`. The camera does not answer `0x3e44`, so the read after
 /// a write of the block is its only proof; one patch with several `power_on.settings.*` leaves
 /// writes the block once per leaf, and each write must start from the block the one before
@@ -185,6 +273,7 @@ pub fn read_start_block(link: &mut Link, memory: &Memory, ctx: &Ctx) -> Result<V
 pub fn apply(
     link: &mut Link,
     memory: &mut Memory,
+    desc: &Description,
     leaf: &str,
     value: &Value,
     ctx: &Ctx,
@@ -460,10 +549,13 @@ pub fn apply(
         }
         l if l.starts_with("power_on.settings.") => {
             // the block read by 0x3e84, written back by 0x3e44 with only this leaf's bytes
-            // changed; the camera sends no reply to it (measured 2026-12-05), its readback is
-            // the next 0x3e84. A second leaf of the patch reads only after the settle gap.
-            let patch = start_setting(leaf, v)?;
+            // changed, and for a mode the unset bytes of its group (whole_group); the camera
+            // sends no reply to it (measured 2026-12-05), its readback is the next 0x3e84. A
+            // second leaf of the patch reads only after the settle gap.
+            let mut patch = start_setting(leaf, v)?;
             let block = read_start_block(link, memory, ctx)?;
+            let fill = whole_group(desc, &memory.live, leaf, v, &block, &patch)?;
+            patch.extend(fill);
             let f = presets::startup_patched(&block, &patch, link.seq()).ok_or_else(|| {
                 CameraError::NoAnswer("query 0x3e84: the initial-state block is short".into())
             })?;

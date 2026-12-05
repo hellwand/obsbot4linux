@@ -526,10 +526,25 @@ fn write_start(
     leaf: &str,
     value: Value,
 ) -> (Vec<obsbot_device::contract::Frame>, Vec<u8>) {
+    write_start_on(recorded(), block, leaf, value)
+}
+
+/// [`write_start`] on `camera`, after the model read its live groups (status, `uvc` and, while
+/// the automatic white balance is off, the temperature) as the daemon's poll does: a start
+/// setting's mode fills its group from them. The reads send nothing.
+fn write_start_on(
+    camera: obsbot_device::transport::replay::Replay,
+    block: &[u8],
+    leaf: &str,
+    value: Value,
+) -> (Vec<obsbot_device::contract::Frame>, Vec<u8>) {
     use obsbot_device::models::tiny2lite::model::SELECTORS;
     use obsbot_device::transport::checked::classify;
     use obsbot_device::transport::replay::Sent;
-    let (mut cam, log) = model(recorded().answer(0x04, 0x3e84, block));
+    let (mut cam, log) = model(camera.answer(0x04, 0x3e84, block));
+    cam.read("status", &Ctx::none()).unwrap();
+    cam.read("uvc", &Ctx::none()).unwrap();
+    let _ = cam.read("uvc_white_balance", &Ctx::none());
     cam.apply(leaf, &value, &Ctx::none())
         .unwrap_or_else(|e| panic!("{leaf} = {value}: {e}"));
     let frames = log
@@ -582,10 +597,21 @@ fn a_start_setting_reads_the_block_and_writes_it_once() {
     }
 }
 
+/// The bytes a start setting's mode fills when they are not set: the rest of its group.
+fn group_of(leaf: &str) -> &'static [usize] {
+    match leaf {
+        "power_on.settings.focus.mode" => &[3],
+        "power_on.settings.exposure.mode" => &[7, 8],
+        "power_on.settings.image.white_balance.auto" => &[14, 15],
+        _ => &[],
+    }
+}
+
 /// The values of the session written one at a time from the unset block give the session's
 /// block in every byte they own, and each write leaves every other byte as the camera
 /// reported it (the start mode, the groups of the other leaves, the stale bytes the vendor app
-/// leaves behind). The result reads back as the session's values.
+/// leaves behind), but for a mode the unset rest of its group, which it fills. The result
+/// reads back as the session's values.
 #[test]
 fn start_settings_patch_only_their_own_bytes_and_give_the_measured_block() {
     use obsbot_device::models::tiny2lite::decode;
@@ -596,13 +622,172 @@ fn start_settings_patch_only_their_own_bytes_and_give_the_measured_block() {
         for (i, (before, after)) in block.iter().zip(&written).enumerate() {
             if owned.contains(&i) {
                 assert_eq!(*after, t1[i], "{leaf}: byte {i} as measured");
-            } else {
+            } else if !group_of(leaf).contains(&i) {
                 assert_eq!(after, before, "{leaf}: byte {i} kept");
             }
         }
         block = written;
     }
     assert_eq!(decode::start_settings(&block), decode::start_settings(&t1));
+}
+
+// The rc.1 check (2026-12-05): `exposure.mode=auto` written on an unset group stored byte 6
+// `01` with byte 7 `ff` and byte 8 `80`; at the next boot the camera applied region 255 live
+// and skipped the rest of the block (compensation, contrast, saturation). With the whole
+// group stored, the whole block applied. A mode stores its group whole.
+
+/// The rc.1 patch, as the daemon applies it (the model's order, mode first): the stored
+/// exposure group is whole, the region from the camera's live one (face in the status block),
+/// the compensation as written; the exposure mode alone fills the compensation from the
+/// live one too (here 9), in the block's encoding (live 12 is block 12, measured).
+#[test]
+fn a_start_mode_written_alone_stores_its_whole_group() {
+    let leaves = [
+        "power_on.settings.image.contrast",
+        "power_on.settings.image.saturation",
+        "power_on.settings.exposure.mode",
+        "power_on.settings.exposure.compensation",
+    ];
+    let values = [json!(60), json!(40), json!("auto"), json!(12)];
+    let (cam, _) = model(recorded());
+    let mut block = hex(UNSET_BLOCK);
+    for leaf in cam.order(&leaves) {
+        let at = leaves.iter().position(|l| *l == leaf).unwrap();
+        block = write_start(&block, &leaf, values[at].clone()).1;
+    }
+    assert_eq!(
+        &block[6..9],
+        [0x01, 0x01, 12],
+        "mode auto, region face, +12"
+    );
+    assert_eq!(&block[20..22], [60, 40]);
+    // the mode alone: the live compensation, 12 on this camera
+    let unset = hex(UNSET_BLOCK);
+    let live = recorded().ctrl(0x0098_091c, 12);
+    let (_, alone) = write_start_on(
+        live,
+        &unset,
+        "power_on.settings.exposure.mode",
+        json!("auto"),
+    );
+    let mut want = unset.clone();
+    want[6..9].copy_from_slice(&[0x01, 0x01, 12]);
+    assert_eq!(alone, want, "only the exposure group changes");
+}
+
+/// The focus and white balance groups the same way: `focus.mode=continuous` stores the live
+/// focus region (status byte 0x0d) at byte 3; `white_balance.auto=false` the live temperature
+/// at bytes 14-15 (u16 LE Kelvin), and while the camera's white balance is automatic (its
+/// temperature not read, #386) the live leaf's default, 5000 K.
+#[test]
+fn the_focus_and_white_balance_modes_store_their_whole_group() {
+    let unset = hex(UNSET_BLOCK);
+    let mut status = block(STATUS);
+    status[0x0d] = 0; // live focus region global
+    let (_, focus) = write_start_on(
+        recorded().buffer(6, status),
+        &unset,
+        "power_on.settings.focus.mode",
+        json!("continuous"),
+    );
+    assert_eq!(&focus[2..4], [0x01, 0x00]);
+    let manual = recorded().ctrl(0x0098_090c, 0).ctrl(0x0098_091a, 4600);
+    let leaf = "power_on.settings.image.white_balance.auto";
+    let (_, wb) = write_start_on(manual, &unset, leaf, json!(false));
+    assert_eq!(&wb[13..16], [0x05, 0xf8, 0x11], "4600 K");
+    let (_, wb) = write_start(&unset, leaf, json!(false));
+    assert_eq!(&wb[13..16], [0x05, 0x88, 0x13], "5000 K");
+    for (i, (a, b)) in unset.iter().zip(&wb).enumerate() {
+        if !(13..16).contains(&i) {
+            assert_eq!(a, b, "byte {i} kept");
+        }
+    }
+}
+
+/// A dependent already set stays: a mode written again over a whole group changes nothing,
+/// a stale region the vendor app left (a value, under an unset mode) is kept and only the
+/// compensation is filled; a dependent set later patches only its own byte.
+#[test]
+fn a_set_dependent_stays_and_a_later_one_patches_only_its_byte() {
+    let t1 = hex(MEASURED_T1);
+    let (_, again) = write_start(&t1, "power_on.settings.exposure.mode", json!("auto"));
+    assert_eq!(
+        again, t1,
+        "global and 12 stay (the live ones are face and 9)"
+    );
+    let mut stale = hex(UNSET_BLOCK);
+    stale[7] = 0x00;
+    let (_, filled) = write_start(&stale, "power_on.settings.exposure.mode", json!("auto"));
+    assert_eq!(&filled[6..9], [0x01, 0x00, 9]);
+    let (_, later) = write_start(
+        &filled,
+        "power_on.settings.exposure.compensation",
+        json!(14),
+    );
+    let mut want = filled.clone();
+    want[8] = 14;
+    assert_eq!(later, want);
+}
+
+/// No value to fill with: the live region not read yet, or read as one the block cannot
+/// hold (`raw:255`, as after the rc.1 boot) and no default. The mode is refused, the block is
+/// not written, and the message names the leaf to set first.
+#[test]
+fn a_start_mode_with_no_value_for_its_group_is_refused() {
+    use obsbot_device::contract::Frame;
+    let unset = hex(UNSET_BLOCK);
+    let query = Frame::Query {
+        selector: 2,
+        receiver: 0x04,
+        command: 0x3e84,
+    };
+    for (leaf, value, first) in [
+        (
+            "power_on.settings.exposure.mode",
+            json!("auto"),
+            "exposure.region",
+        ),
+        (
+            "power_on.settings.focus.mode",
+            json!("continuous"),
+            "focus.region",
+        ),
+    ] {
+        // not read
+        let (mut cam, log) = model(recorded().answer(0x04, 0x3e84, &unset));
+        let e = cam.apply(leaf, &value, &Ctx::none()).unwrap_err();
+        assert!(e.to_string().contains(&format!("set {first} first")), "{e}");
+        let sent: Vec<Frame> = log
+            .sent()
+            .into_iter()
+            .map(|s| match s {
+                obsbot_device::transport::replay::Sent::Xu { selector, data } => {
+                    obsbot_device::transport::checked::classify(
+                        &obsbot_device::models::tiny2lite::model::SELECTORS,
+                        selector,
+                        &data,
+                    )
+                    .unwrap()
+                }
+                _ => panic!("{leaf}: no UVC control"),
+            })
+            .collect();
+        assert_eq!(sent, [query], "{leaf}: the read only");
+    }
+    // read as raw:255
+    let mut status = block(STATUS);
+    status[0x07] = 0xff;
+    let (mut cam, log) = model(recorded().buffer(6, status).answer(0x04, 0x3e84, &unset));
+    cam.read("status", &Ctx::none()).unwrap();
+    let e = cam
+        .apply(
+            "power_on.settings.exposure.mode",
+            &json!("auto"),
+            &Ctx::none(),
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("set exposure.region first"), "{e}");
+    assert!(payloads(&log).is_empty(), "no 0x3e44");
 }
 
 /// `null` puts back the "not set" of the leaf's group (capture 08): `ff`, and for the exposure
@@ -716,6 +901,8 @@ fn a_second_start_write_reads_the_block_only_after_the_settle_gap() {
     let replay = recorded().answer(0x04, 0x3e84, &hex(UNSET_BLOCK));
     let log = replay.log();
     let mut cam = Tiny2Lite::checked(replay, seq(1), timing);
+    // the live focus region the mode fills its group from (a read sends nothing)
+    cam.read("status", &Ctx::none()).unwrap();
     let mut apply = |leaf: &str, value: Value| {
         let start = Instant::now();
         cam.apply(leaf, &value, &Ctx::none()).unwrap();

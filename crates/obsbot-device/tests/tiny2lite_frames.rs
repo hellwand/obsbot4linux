@@ -320,6 +320,9 @@ fn every_setting_at_its_boundaries_sends_exactly_its_ledger_row() {
     for (leaf, setting) in settings {
         for value in boundaries(&setting) {
             let (mut cam, log) = model(recorded());
+            // a start setting's mode fills its group from the live regions of the status
+            // block (#89); a read sends no command
+            cam.read("status", &Ctx::none()).unwrap();
             cam.apply(&leaf, &value, &Ctx::none())
                 .unwrap_or_else(|e| panic!("{leaf} = {value}: {e}"));
             let mut want = ledger_row(&leaf);
@@ -395,6 +398,7 @@ fn the_send_table_names_exactly_what_the_model_sends() {
     for (leaf, setting) in desc.settings.iter().filter(|(_, s)| !s.readonly) {
         for value in boundaries(setting) {
             let (mut cam, log) = model(recorded());
+            cam.read("status", &Ctx::none()).unwrap();
             cam.apply(leaf, &value, &Ctx::none()).unwrap();
             note(&log);
         }

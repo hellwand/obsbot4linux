@@ -5,6 +5,14 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Docs: a camera restart from `usb.name` applies the start settings (`power_on.settings.*`) as a USB re-plug does (measured 2026-12-05 in the 1.5.0-rc.1 check) (#89).
+
+### Fixed
+
+- Tiny 2 Lite: a start setting's mode written alone now stores its whole group: `power_on.settings.exposure.mode=auto` also stores the metering and compensation, `power_on.settings.focus.mode=continuous` the focus region, `power_on.settings.image.white_balance.auto=false` the temperature, each from the camera's live value where its byte holds none yet (else the live leaf's default: compensation 9, 5000 K; a region that is not known refuses the write, nothing is stored). A value already stored stays, and `null` still clears the group. Measured in the 1.5.0-rc.1 check: an incomplete exposure group (metering byte `ff`) made the camera apply metering 255 and skip the rest of the block at power-on (#89).
+
 ## [1.5.0-rc.1] - 2026-12-05
 
 This is a release candidate: the start picture settings (#89) and the camera's USB name (#90). Both

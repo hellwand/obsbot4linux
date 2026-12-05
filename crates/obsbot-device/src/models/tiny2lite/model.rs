@@ -48,6 +48,9 @@ pub struct Memory {
     /// When the last frame of the initial-state block (`0x3e44`) went out: a read of the block
     /// keeps [`SETTLE_GAP`](crate::family::link::SETTLE_GAP) to it.
     pub start_written: Option<Instant>,
+    /// The last read value of each live leaf a start setting's mode fills its group from
+    /// ([`write::GROUPS`]).
+    pub live: Values,
 }
 
 /// One Tiny 2 Lite.
@@ -124,7 +127,15 @@ impl Camera for Tiny2Lite {
     }
 
     fn read(&mut self, group: &str, ctx: &Ctx) -> Result<Values> {
-        read::read(&mut self.link, &mut self.memory, group, ctx)
+        let values = read::read(&mut self.link, &mut self.memory, group, ctx)?;
+        for (_, dependents) in write::GROUPS {
+            for (_, from) in dependents {
+                if let Some(v) = values.get(*from) {
+                    self.memory.live.insert(from.to_string(), v.clone());
+                }
+            }
+        }
+        Ok(values)
     }
 
     fn order(&self, leaves: &[&str]) -> Vec<String> {
@@ -132,7 +143,14 @@ impl Camera for Tiny2Lite {
     }
 
     fn apply(&mut self, leaf: &str, value: &Value, ctx: &Ctx) -> Result<()> {
-        write::apply(&mut self.link, &mut self.memory, leaf, value, ctx)
+        write::apply(
+            &mut self.link,
+            &mut self.memory,
+            &self.description,
+            leaf,
+            value,
+            ctx,
+        )
     }
 
     fn check(
