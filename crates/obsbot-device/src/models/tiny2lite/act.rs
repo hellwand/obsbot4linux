@@ -15,6 +15,7 @@ use crate::models::tiny2lite::decode;
 use crate::models::tiny2lite::model::Memory;
 use crate::models::tiny2lite::plan::{FRAMED, GIMBAL, SHORT, TRACKING};
 use crate::models::tiny2lite::presets::{self, MAX_ZOOM, Pose};
+use crate::models::tiny2lite::write;
 use obsbot_proto::validate::Refusal;
 use obsbot_proto::{ErrorCode, Params, State};
 use serde_json::{Value, json};
@@ -250,8 +251,14 @@ fn pose_or_live(link: &mut Link, params: &Params, ctx: &Ctx) -> Result<Pose> {
 /// preset slot), then 100 ms later `0x3e44` with the block read by `0x3e84`, unchanged, so the
 /// start mode and the settings stay (4.4; captures 08, 10). The block is read and both frames
 /// are built before the first is sent.
-fn start_pose(link: &mut Link, source: u32, pose: Pose, ctx: &Ctx) -> Result<()> {
-    let block = link.query(FRAMED, TRACKING, 0x3e84, ctx)?;
+fn start_pose(
+    link: &mut Link,
+    memory: &mut Memory,
+    source: u32,
+    pose: Pose,
+    ctx: &Ctx,
+) -> Result<()> {
+    let block = write::read_start_block(link, memory, ctx)?;
     let first: [u8; FRAME_SIZE] = built(presets::startup_pose(source, pose, link.seq()))?;
     let unchanged = *block.first().ok_or_else(|| {
         CameraError::NoAnswer("query 0x3e84: an empty initial-state block".into())
@@ -259,7 +266,9 @@ fn start_pose(link: &mut Link, source: u32, pose: Pose, ctx: &Ctx) -> Result<()>
     let second = presets::startup_with_ai(&block, unchanged, link.seq()).ok_or_else(|| {
         CameraError::NoAnswer("query 0x3e84: the initial-state block is short".into())
     })?;
-    link.pair(FRAMED, &first, &second, ctx)
+    link.pair(FRAMED, &first, &second, ctx)?;
+    memory.start_written = Some(Instant::now());
+    Ok(())
 }
 
 /// Runs `action`; its parameters passed the validator and [`check`].
@@ -463,11 +472,11 @@ pub fn act(
                 .get("pose")
                 .and_then(pose_of)
                 .ok_or_else(|| wrong(action, "pose"))?;
-            start_pose(link, 3, pose, ctx)?;
+            start_pose(link, memory, 3, pose, ctx)?;
         }
         "power_on.use_current" => {
             let pose = live_pose(link, ctx)?;
-            start_pose(link, 3, pose, ctx)?;
+            start_pose(link, memory, 3, pose, ctx)?;
         }
         "power_on.use_preset" => {
             let slot = u8_param(action, params, "slot")?;
@@ -476,7 +485,7 @@ pub fn act(
                 .and_then(|p| p.get("pose"))
                 .and_then(pose_of)
                 .ok_or_else(|| wrong(action, "slot"))?;
-            start_pose(link, u32::from(slot), pose, ctx)?;
+            start_pose(link, memory, u32::from(slot), pose, ctx)?;
         }
         "power_on.go" => link.short(SHORT, &cmd::startup_go(), ctx)?,
         "sleep" | "wake" => {

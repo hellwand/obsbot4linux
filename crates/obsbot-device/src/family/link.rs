@@ -30,6 +30,10 @@ pub const FRAME_GAP: Duration = Duration::from_millis(100);
 /// `WAKE_GAP` (5.8): from a wake the model sent to a sleep it sends after it, where the model
 /// needs it: a sleep sent sooner is dropped by the camera.
 pub const WAKE_GAP: Duration = Duration::from_secs(3);
+/// `SETTLE_GAP`: from a write of the initial-state block (`0x3e44`, which the camera does not
+/// answer) to the next read of it (`0x3e84`). Measured 2026-12-05: the read shows the new block
+/// 0.5 s after the write; sooner was not measured.
+pub const SETTLE_GAP: Duration = Duration::from_millis(500);
 
 /// The waits of a link. Tests use [`Timing::instant`]; the camera needs [`Timing::CAMERA`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +41,7 @@ pub struct Timing {
     pub reply_gap: Duration,
     pub frame_gap: Duration,
     pub wake_gap: Duration,
+    pub settle_gap: Duration,
 }
 
 impl Timing {
@@ -44,6 +49,7 @@ impl Timing {
         reply_gap: REPLY_GAP,
         frame_gap: FRAME_GAP,
         wake_gap: WAKE_GAP,
+        settle_gap: SETTLE_GAP,
     };
 
     /// No waiting: for tests on the replay transport.
@@ -52,6 +58,7 @@ impl Timing {
             reply_gap: Duration::ZERO,
             frame_gap: Duration::ZERO,
             wake_gap: Duration::ZERO,
+            settle_gap: Duration::ZERO,
         }
     }
 }
@@ -508,6 +515,7 @@ mod tests {
                 reply_gap: Duration::ZERO,
                 frame_gap: Duration::from_millis(30),
                 wake_gap: Duration::ZERO,
+                settle_gap: Duration::ZERO,
             },
         );
         let a = frame(0x04, 0x3984, &[1, 0, 0, 0], 1);
@@ -535,6 +543,7 @@ mod tests {
                 reply_gap: Duration::ZERO,
                 frame_gap: Duration::from_millis(30),
                 wake_gap: Duration::ZERO,
+                settle_gap: Duration::ZERO,
             },
         );
         let x = frame(0x04, 0x0bc4, &0.1f32.to_le_bytes(), 1);

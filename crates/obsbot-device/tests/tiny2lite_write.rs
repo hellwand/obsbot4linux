@@ -639,3 +639,77 @@ fn a_start_pose_after_a_settings_write_keeps_the_settings() {
     assert_eq!(sent[1], written);
     assert_eq!(sent[1][23], 45);
 }
+
+/// A patch with several `power_on.settings.*` leaves writes the block once per leaf, and the
+/// camera answers no `0x3e44`: the read for the next leaf keeps the settle gap to the write
+/// before it, or it could read the block from before that write and put its old byte back
+/// (the camera shows a write 0.5 s after it, measured 2026-12-05; sooner was not measured).
+/// The first read of a model waits for nothing.
+#[test]
+fn a_second_start_write_reads_the_block_only_after_the_settle_gap() {
+    use obsbot_device::family::link::Timing;
+    use obsbot_device::models::tiny2lite::model::{SELECTORS, Tiny2Lite};
+    use obsbot_device::transport::checked::classify;
+    use obsbot_device::transport::replay::Sent;
+    use std::time::{Duration, Instant};
+    let gap = Duration::from_millis(250);
+    let timing = Timing {
+        settle_gap: gap,
+        ..Timing::instant()
+    };
+    let replay = recorded().answer(0x04, 0x3e84, &hex(UNSET_BLOCK));
+    let log = replay.log();
+    let mut cam = Tiny2Lite::checked(replay, seq(1), timing);
+    let mut apply = |leaf: &str, value: Value| {
+        let start = Instant::now();
+        cam.apply(leaf, &value, &Ctx::none()).unwrap();
+        start.elapsed()
+    };
+    let first = apply("power_on.settings.focus.mode", json!("continuous"));
+    let second = apply("power_on.settings.focus.region", json!("global"));
+    let third = apply("power_on.start.mode", json!("close_up"));
+    assert!(first < gap, "no write before it: read at once");
+    assert!(second >= gap - Duration::from_millis(5), "{second:?}");
+    assert!(third >= gap - Duration::from_millis(5), "{third:?}");
+    // two reads, two writes, alternating: each write is built from its own read
+    let sent: Vec<bool> = log
+        .sent()
+        .into_iter()
+        .map(|s| match s {
+            Sent::Xu { selector, data } => matches!(
+                classify(&SELECTORS, selector, &data).unwrap(),
+                obsbot_device::contract::Frame::Query { .. }
+            ),
+            Sent::Ctrl { .. } => panic!("no UVC control"),
+        })
+        .collect();
+    assert_eq!(sent, [true, false, true, false, true, false]);
+}
+
+/// The start pose reads the block like a settings write does: after one it keeps the gap too.
+#[test]
+fn a_start_pose_after_a_start_write_keeps_the_settle_gap() {
+    use obsbot_device::family::link::Timing;
+    use obsbot_device::models::tiny2lite::model::Tiny2Lite;
+    use std::time::{Duration, Instant};
+    let gap = Duration::from_millis(250);
+    let timing = Timing {
+        settle_gap: gap,
+        ..Timing::instant()
+    };
+    let replay = recorded().answer(0x04, 0x3e84, &hex(UNSET_BLOCK));
+    let mut cam = Tiny2Lite::checked(replay, seq(1), timing);
+    cam.apply("power_on.settings.image.hue", &json!(45), &Ctx::none())
+        .unwrap();
+    let p = json!({"pose": {"pan": 0, "tilt": 0, "zoom": 1}});
+    let p = p.as_object().unwrap().clone();
+    let start = Instant::now();
+    cam.act(
+        "power_on.set_pose",
+        &p,
+        &obsbot_proto::State::new(true),
+        &Ctx::none(),
+    )
+    .unwrap();
+    assert!(start.elapsed() >= gap - Duration::from_millis(5));
+}

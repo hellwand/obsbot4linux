@@ -45,6 +45,9 @@ pub struct Memory {
     pub white_balance_auto: Option<Value>,
     pub sleep_word: Option<i16>,
     pub woke: Option<Instant>,
+    /// When the last frame of the initial-state block (`0x3e44`) went out: a read of the block
+    /// keeps [`SETTLE_GAP`](crate::family::link::SETTLE_GAP) to it.
+    pub start_written: Option<Instant>,
 }
 
 /// One Tiny 2 Lite.

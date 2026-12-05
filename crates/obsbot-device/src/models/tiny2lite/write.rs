@@ -18,6 +18,8 @@ use crate::models::tiny2lite::model::Memory;
 use crate::models::tiny2lite::plan::{FRAMED, SHORT, TRACKING};
 use crate::models::tiny2lite::presets;
 use serde_json::Value;
+use std::thread::sleep;
+use std::time::Instant;
 
 /// A builder's refusal of a value the validator let through: description and builder
 /// disagree. Nothing was sent.
@@ -165,6 +167,18 @@ pub fn start_setting(leaf: &str, v: &Value) -> Result<Vec<(usize, u8)>> {
             Ok(vec![(IMAGE + i, b)])
         }
     }
+}
+
+/// The initial-state block by `0x3e84`. The camera does not answer `0x3e44`, so the read after
+/// a write of the block is its only proof; one patch with several `power_on.settings.*` leaves
+/// writes the block once per leaf, and each write must start from the block the one before
+/// stored. Measured 2026-12-05: the read shows a write after 0.5 s; so this read keeps
+/// [`SETTLE_GAP`](crate::family::link::SETTLE_GAP) to the last write of the block.
+pub fn read_start_block(link: &mut Link, memory: &Memory, ctx: &Ctx) -> Result<Vec<u8>> {
+    if let Some(at) = memory.start_written {
+        sleep(link.timing().settle_gap.saturating_sub(at.elapsed()));
+    }
+    link.query(FRAMED, TRACKING, 0x3e84, ctx)
 }
 
 /// Writes `leaf` = `value`: the frames of its ledger row, in that order.
@@ -429,22 +443,26 @@ pub fn apply(
         "power_on.start.mode" => {
             // the block read by 0x3e84, written back by 0x3e44 with byte 0 changed (capture 08)
             let b = byte(&decode::START_MODE, leaf, v)?;
-            let block = link.query(FRAMED, TRACKING, 0x3e84, ctx)?;
+            let block = read_start_block(link, memory, ctx)?;
             let f = presets::startup_with_ai(&block, b, link.seq()).ok_or_else(|| {
                 CameraError::NoAnswer("query 0x3e84: the initial-state block is short".into())
             })?;
-            link.send(FRAMED, &f, ctx)
+            link.send(FRAMED, &f, ctx)?;
+            memory.start_written = Some(Instant::now());
+            Ok(())
         }
         l if l.starts_with("power_on.settings.") => {
             // the block read by 0x3e84, written back by 0x3e44 with only this leaf's bytes
             // changed; the camera sends no reply to it (measured 2026-12-05), its readback is
-            // the next 0x3e84
+            // the next 0x3e84. A second leaf of the patch reads only after the settle gap.
             let patch = start_setting(leaf, v)?;
-            let block = link.query(FRAMED, TRACKING, 0x3e84, ctx)?;
+            let block = read_start_block(link, memory, ctx)?;
             let f = presets::startup_patched(&block, &patch, link.seq()).ok_or_else(|| {
                 CameraError::NoAnswer("query 0x3e84: the initial-state block is short".into())
             })?;
-            link.send(FRAMED, &f, ctx)
+            link.send(FRAMED, &f, ctx)?;
+            memory.start_written = Some(Instant::now());
+            Ok(())
         }
         _ => Err(CameraError::Io(format!("not sent: {leaf} is not writable"))),
     }

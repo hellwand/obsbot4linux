@@ -88,10 +88,10 @@ pub const START_MODE: [(&str, u8); 4] = [
 /// 08b: 0; measured 2026-12-05: 1 applied as sport at power-on).
 pub const START_PROFILE: [(&str, u8); 2] = [("standard", 0), ("sport", 1)];
 /// `power_on.settings.focus.mode`: block byte 2 (1 continuous: capture 08b, measured
-/// 2026-12-05; 0 manual focus at bytes 4-5, read only).
+/// 2026-12-05; 0 manual focus at bytes 4-5: Inferred, read name only, never measured).
 pub const START_FOCUS: [(&str, u8); 2] = [("manual", 0), ("continuous", 1)];
 /// `power_on.settings.exposure.mode`: block byte 6 (1 auto: capture 08b, measured 2026-12-05;
-/// 0 manual exposure at bytes 9-12, read only).
+/// 0 manual exposure at bytes 9-12: Inferred, read name only, never measured).
 pub const START_EXPOSURE: [(&str, u8); 2] = [("manual", 0), ("auto", 1)];
 /// The bytes of the initial-state block that hold the start picture settings (#89), as the
 /// camera's handler reads them: a group's first byte `ff` is "not set".
@@ -112,7 +112,7 @@ pub mod start {
     pub const UNSET_COMPENSATION: u8 = 0x80;
     /// byte 13: the manual white balance (the temperature at bytes 14-15 applies)
     pub const WB_MANUAL: u8 = 5;
-    /// byte 13: the automatic white balance (read only: never measured)
+    /// byte 13: the automatic white balance (Inferred, read name only: never measured)
     pub const WB_AUTO: u8 = 0;
     /// the highest exposure compensation (the live leaf's range, 0..18)
     pub const COMPENSATION_MAX: u8 = 18;
@@ -1186,7 +1186,7 @@ mod tests {
     }
 
     /// Block bytes the camera stores but no measurement named: the manual modes read with
-    /// their names (handler, read only), the automatic white balance as true, anything else
+    /// their names (Inferred from the handler, read name only), the automatic white balance as true, anything else
     /// as raw:<n> (U-18), never as a neighbouring value.
     #[test]
     fn start_setting_bytes_without_a_measured_name() {

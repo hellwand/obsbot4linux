@@ -364,7 +364,7 @@ pub const LEVELS: &[Row] = &[
     row(
         "power_on.settings.focus.mode",
         Level::Captured,
-        "capture 08b; measured 2026-12-05 (#89: continuous applied at power-on)",
+        "capture 08b; measured 2026-12-05 (#89: continuous applied at power-on); manual: Inferred (read name only)",
     ),
     row(
         "power_on.settings.focus.region",
@@ -374,7 +374,7 @@ pub const LEVELS: &[Row] = &[
     row(
         "power_on.settings.exposure.mode",
         Level::Captured,
-        "capture 08b; measured 2026-12-05 (#89: auto read back; the gate of region and compensation)",
+        "capture 08b; measured 2026-12-05 (#89: auto read back; the gate of region and compensation); manual: Inferred (read name only)",
     ),
     row(
         "power_on.settings.exposure.region",
@@ -389,7 +389,7 @@ pub const LEVELS: &[Row] = &[
     row(
         "power_on.settings.image.white_balance.auto",
         Level::Captured,
-        "capture 08b; measured 2026-12-05 (#89: false applied at power-on)",
+        "capture 08b; measured 2026-12-05 (#89: false applied at power-on); true: Inferred (read name only)",
     ),
     row(
         "power_on.settings.image.white_balance.temperature",
