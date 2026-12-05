@@ -535,6 +535,42 @@ fn null_is_written_only_where_writable_null() {
     );
 }
 
+/// A stored setting that can be read and cleared but not written with a value (#89: the
+/// Tiny 2 Lite's start white balance, whose 5000 K made the camera skip the whole start block
+/// at power-on): read-only with `writable_null`. A `set` of `null` passes, any value is
+/// refused as read-only before anything is sent, and the description needs `asleep` and
+/// `settle_ms` as for any leaf a `set` writes.
+#[test]
+fn a_read_only_leaf_with_writable_null_takes_only_null() {
+    let auto = Setting::boolean("Automatic white balance at power-on")
+        .readonly()
+        .writable_null();
+    assert!(auto.readonly && auto.nullable && auto.writable_null);
+    assert!(auto.settable());
+    assert!(!Setting::boolean("Asleep").readonly().settable());
+    let bare = Description::default().setting("start.auto", auto.clone());
+    let problems = check_description(&bare).join("\n");
+    assert!(
+        problems.contains("start.auto: a writable leaf needs asleep"),
+        "{problems}"
+    );
+    let d =
+        Description::default().setting("start.auto", auto.asleep(Asleep::Unknown).settle_ms(3000));
+    assert_eq!(check_description(&d), Vec::<String>::new());
+    let state = State::new(true);
+    let patch = |p: Value| Patch(p.as_object().unwrap().clone());
+    assert!(validate_set(&d, &state, &patch(json!({"start.auto": null}))).is_ok());
+    for value in [json!(false), json!(true)] {
+        let refusal = validate_set(&d, &state, &patch(json!({ "start.auto": value }))).unwrap_err();
+        assert_eq!(refusal.code, ErrorCode::Invalid, "{value}");
+        assert!(
+            refusal.message.contains("read-only") && refusal.message.contains("null"),
+            "{}",
+            refusal.message
+        );
+    }
+}
+
 /// A bool the camera stores but whose one value was never seen applied (#89: the automatic
 /// white balance at power-on) lists the value a `set` accepts; state values stay both.
 #[test]
@@ -592,7 +628,7 @@ fn check_description_finds_broken_descriptions() {
         "zone.area.pan: a writable leaf needs asleep",
         "mode: writable holds a value that values does not",
         "flag: writable of a bool holds a value that is not true or false",
-        "shown: writable_null on a leaf that is not writable and nullable",
+        "shown: writable_null on a leaf that is not nullable",
         "factory_reset: a destructive action needs the bool parameter confirm",
         "limits.zone.area: not a list setting",
     ] {

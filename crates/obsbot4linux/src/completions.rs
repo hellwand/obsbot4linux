@@ -45,13 +45,15 @@ pub struct Words {
     /// Action → its parameters with `=` (not `keep`, which the command line sends itself).
     pub params: BTreeMap<String, Vec<String>>,
     /// `<path>` or `<action> <param>` → the words after `=` (enum writable values; bool
-    /// `on off true false`, or only the writable one with its alias; `null` where writable).
+    /// `on off true false`, or only the writable one with its alias; `null` where writable;
+    /// only `null` on a read-only leaf that a `set` may clear).
     pub values: BTreeMap<String, Vec<String>>,
     pub topics: Vec<String>,
 }
 
 fn value_words(s: &Setting) -> Vec<String> {
     let mut words = match s.kind {
+        _ if s.readonly => Vec::new(),
         SettingType::Bool if !s.writable.is_empty() => s
             .writable
             .iter()
@@ -116,7 +118,7 @@ pub fn words_of(descriptions: &[(&str, Description)]) -> Words {
             if let Some(topic) = &s.live {
                 topics.insert(topic.clone());
             }
-            if !s.readonly {
+            if s.settable() {
                 set.insert(format!("{path}="));
                 let words = value_words(s);
                 if !words.is_empty() {
@@ -498,6 +500,20 @@ mod tests {
             "no keep"
         );
         assert!(!w.params.contains_key("gimbal.stop"));
+        // #89: the start white balance is read and cleared only: its mode takes `null` alone,
+        // its temperature is not set at all
+        assert!(
+            w.set_paths
+                .contains(&"power_on.settings.image.white_balance.auto=".to_string())
+        );
+        assert_eq!(
+            w.values["power_on.settings.image.white_balance.auto"],
+            ["null"]
+        );
+        assert!(
+            !w.set_paths
+                .contains(&"power_on.settings.image.white_balance.temperature=".to_string())
+        );
         // #386: no Tiny 2 Lite leaf has the topic `auto` any more; fake-b still has it
         assert_eq!(w.topics, ["pose", "target"]);
     }

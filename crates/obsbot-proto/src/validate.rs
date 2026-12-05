@@ -163,8 +163,17 @@ pub fn validate_set(
                 format!("{path} restarts the camera: set it alone"),
             );
         }
-        if setting.readonly {
-            first.add(ErrorCode::Invalid, path, format!("{path} is read-only"));
+        if setting.readonly && !(setting.writable_null && value.is_null()) {
+            let only = if setting.writable_null {
+                ": it can only be cleared with null"
+            } else {
+                ""
+            };
+            first.add(
+                ErrorCode::Invalid,
+                path,
+                format!("{path} is read-only{only}"),
+            );
         } else if let Err((code, message)) = check_value(setting, value, Fit::Write) {
             first.add(code, path, format!("{path}: {message}"));
         }
@@ -473,8 +482,8 @@ fn check_setting(
     if s.label.is_empty() {
         bad("has no label");
     }
-    if s.writable_null && (!s.nullable || s.readonly) {
-        bad("writable_null on a leaf that is not writable and nullable");
+    if s.writable_null && !s.nullable {
+        bad("writable_null on a leaf that is not nullable");
     }
     match &s.kind {
         SettingType::Bool => {
@@ -570,13 +579,13 @@ fn check_setting(
         if s.optional {
             bad("optional is for action parameters only");
         }
-        if s.readonly && (s.asleep.is_some() || s.settle_ms.is_some()) {
+        if !s.settable() && (s.asleep.is_some() || s.settle_ms.is_some()) {
             bad("a read-only leaf has neither asleep nor settle_ms");
         }
-        if !s.readonly && s.asleep.is_none() {
+        if s.settable() && s.asleep.is_none() {
             bad("a writable leaf needs asleep");
         }
-        if !s.readonly && s.readback && s.settle_ms.is_none() {
+        if s.settable() && s.readback && s.settle_ms.is_none() {
             bad("a writable leaf with a readback needs settle_ms");
         }
         if !s.readback && s.settle_ms.is_some() {

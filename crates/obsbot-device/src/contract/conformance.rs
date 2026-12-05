@@ -68,7 +68,7 @@ pub fn check(camera: &mut dyn Camera) -> Vec<String> {
         if s.readback && !group_of.contains_key(path) {
             problems.push(format!("{path}: has a readback but is in no group"));
         }
-        if !s.readonly && s.readback {
+        if s.settable() && s.readback {
             let tier = group_of
                 .get(path)
                 .and_then(|g| plan.iter().find(|p| &p.name == g))

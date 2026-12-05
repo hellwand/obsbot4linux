@@ -528,7 +528,10 @@ impl Worker {
             let mut found = leaves(desc, patch).ok()?;
             let (leaf, value) = found.pop().filter(|_| found.is_empty())?;
             let setting = desc.settings.get(&leaf)?;
-            (!setting.readonly && check_value(setting, &value, Fit::Write).is_ok()).then_some(leaf)
+            // a read-only leaf takes only `null`, and only where `writable_null`
+            ((!setting.readonly || value.is_null())
+                && check_value(setting, &value, Fit::Write).is_ok())
+            .then_some(leaf)
         };
         // 5.6 "Restart": a `set` with a leaf whose setting warns `restart`, or a `do` whose
         // action does.

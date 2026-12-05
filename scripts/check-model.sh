@@ -8,7 +8,8 @@
 #
 # The rows come from `obsbot4linux describe --json`: every writable enum value, both values of
 # each bool (or the writable one), the minimum and the maximum of each number (one row each),
-# the full span of each range (one row: `min.min,max.max`) and `null` where `writable_null`. A setting row passes when the state shows the
+# the full span of each range (one row: `min.min,max.max`) and `null` where `writable_null`
+# (a read-only leaf with `writable_null` gets that row alone). A setting row passes when the state shows the
 # written value within 70 s; the value is then restored, after every row, and the restore must
 # show too. The row says how it was seen: `reply` (the state the reply published already shows
 # it, the same rev) or `later` (a later state), with the lag from the reply. The last column
@@ -19,8 +20,9 @@
 # with `--destructive`, last; they are not restored row by row (the camera restarts for each).
 # A leaf with `requires` gets its required values set first, each as its own `set` the output
 # names, and restored after its rows. A leaf whose snapshot value cannot be written back (an
-# enum value outside `writable`, as one stored by the camera's own app, or `raw:<n>`) gets no
-# row: its row says so and the leaf keeps the owner's value.
+# enum value outside `writable`, as one stored by the camera's own app, a value of a leaf that
+# can only be cleared, or `raw:<n>`) gets no row: its row says so and the leaf keeps the
+# owner's value.
 #
 # Actions and asleep rows ask first. What an action stores on the camera is not restored:
 # stored presets, views, power-on and return poses. The state before the first action row is
@@ -411,7 +413,8 @@ fi
 # row; other strings have no setting rows.
 values_of() {
 	jq -c --arg p "$1" --argjson snap "$(leaf "$SNAP" "$1")" '.settings[$p] as $s |
-        (if $s.type == "bool" and ($s.writable // [] | length) > 0 then $s.writable | map(. == "true")
+        (if $s.readonly then []
+        elif $s.type == "bool" and ($s.writable // [] | length) > 0 then $s.writable | map(. == "true")
         elif $s.type == "bool" then (if $snap == true then [false, true] else [true, false] end)
         elif $s.type == "enum" then $s.writable
         elif $s.type == "number" then [$s.min, $s.max] | map(select(. != null))
@@ -566,11 +569,13 @@ setting_row() {
 }
 
 # Whether the snapshot value of a leaf is one the script cannot write back: an enum value
-# outside `writable` (a start mode that the camera's own app stored) or `raw:<n>`. Such a leaf
-# gets no row, so the owner's value is not lost.
+# outside `writable` (a start mode that the camera's own app stored), a value of a read-only
+# leaf that a `set` can only clear (the Tiny 2 Lite's start white balance, #89) or `raw:<n>`.
+# Such a leaf gets no row, so the owner's value is not lost.
 cannot_restore() {
 	jq -e --arg p "$1" --argjson v "$(leaf "$SNAP" "$1")" '.settings[$p] as $s
         | ($v | type == "string" and startswith("raw:"))
+          or ($s.readonly and $v != null)
           or ($s.type == "enum" and $v != null and ($s.writable | any(. == $v) | not))' <<<"$DESC" >/dev/null
 }
 
@@ -1375,7 +1380,8 @@ trap 'exit 143' TERM
 # What may restart the camera or destroy something.
 risky() { jq -e --arg k "$1" --arg n "$2" '.[$k][$n].warning // [] | any(. == "restart" or . == "destructive")' <<<"$DESC" >/dev/null; }
 
-mapfile -t LEAVES < <(jq -r '.settings | to_entries[] | select(.value.readonly | not) | .key' <<<"$DESC")
+# every leaf a `set` may write: the writable ones and the read-only ones it may clear (null)
+mapfile -t LEAVES < <(jq -r '.settings | to_entries[] | select((.value.readonly | not) or .value.writable_null == true) | .key' <<<"$DESC")
 # Actions: those that save first, so that a row that needs a list item finds the one the
 # script saved; then group by group (the path before the last dot), a stop after the moves of
 # its group and a delete last; `sleep` and `wake` run on their own after them.

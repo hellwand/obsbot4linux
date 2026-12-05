@@ -37,7 +37,7 @@ _obsbot4linux_values() {
         'power_on.settings.image.hue') REPLY='null' ;;
         'power_on.settings.image.saturation') REPLY='null' ;;
         'power_on.settings.image.sharpness') REPLY='null' ;;
-        'power_on.settings.image.white_balance.auto') REPLY='false null off' ;;
+        'power_on.settings.image.white_balance.auto') REPLY='null' ;;
         'power_on.settings.tracking.profile') REPLY='null sport standard' ;;
         'power_on.start.mode') REPLY='normal unset upper_body' ;;
         'preset.save mode') REPLY='close_up group headless lower_body normal static upper_body' ;;
@@ -146,11 +146,10 @@ _obsbot4linux_set_paths='
     power_on.settings.focus.region= power_on.settings.image.contrast=
     power_on.settings.image.hue= power_on.settings.image.saturation=
     power_on.settings.image.sharpness= power_on.settings.image.white_balance.auto=
-    power_on.settings.image.white_balance.temperature= power_on.settings.tracking.profile=
-    power_on.start.mode= sleep.auto.enabled= sleep.auto.seconds= sleep.background=
-    sleep.background_mirror= sleep.wake_zoom= tracking.mode= tracking.profile= tracking.speed=
-    usb.name= zone.area.pan= zone.area.tilt= zone.enabled= zone.follow= zoom.factor=
-    zoom.field_of_view=
+    power_on.settings.tracking.profile= power_on.start.mode= sleep.auto.enabled=
+    sleep.auto.seconds= sleep.background= sleep.background_mirror= sleep.wake_zoom=
+    tracking.mode= tracking.profile= tracking.speed= usb.name= zone.area.pan= zone.area.tilt=
+    zone.enabled= zone.follow= zoom.factor= zoom.field_of_view=
 '
 
 _obsbot4linux_actions='

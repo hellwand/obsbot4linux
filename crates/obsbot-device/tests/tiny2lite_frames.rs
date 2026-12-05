@@ -95,9 +95,10 @@ fn bound(b: &Option<Bound>, component: Option<&str>) -> Option<f64> {
 
 /// The boundary values of a writable leaf: both bools (or the writable one), every writable
 /// enum value, the minimum and the maximum of a number (the minimum and one more where it has
-/// no maximum), the widest range; and `null` where a set may write it.
+/// no maximum), the widest range; and `null` where a set may write it (on a read-only leaf,
+/// only that).
 fn boundaries(s: &Setting) -> Vec<Value> {
-    let mut values = values_of(s);
+    let mut values = if s.readonly { Vec::new() } else { values_of(s) };
     if s.writable_null {
         values.push(Value::Null);
     }
@@ -313,10 +314,10 @@ fn every_setting_at_its_boundaries_sends_exactly_its_ledger_row() {
         .description()
         .settings
         .iter()
-        .filter(|(_, s)| !s.readonly)
+        .filter(|(_, s)| s.settable())
         .map(|(p, s)| (p.clone(), s.clone()))
         .collect();
-    assert_eq!(settings.len(), 71, "every writable leaf of 4.3 is driven");
+    assert_eq!(settings.len(), 70, "every writable leaf of 4.3 is driven");
     for (leaf, setting) in settings {
         for value in boundaries(&setting) {
             let (mut cam, log) = model(recorded());
@@ -395,7 +396,7 @@ fn the_send_table_names_exactly_what_the_model_sends() {
     // every setting and every action
     let (cam, _) = model(recorded());
     let desc = cam.description().clone();
-    for (leaf, setting) in desc.settings.iter().filter(|(_, s)| !s.readonly) {
+    for (leaf, setting) in desc.settings.iter().filter(|(_, s)| s.settable()) {
         for value in boundaries(setting) {
             let (mut cam, log) = model(recorded());
             cam.read("status", &Ctx::none()).unwrap();

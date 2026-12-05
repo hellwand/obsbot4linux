@@ -5,6 +5,12 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Tiny 2 Lite: the start white balance (power_on.settings.image.white_balance.*) can only be read and cleared (null): measured in the 1.5.0-rc.2 check, a block with manual white balance at 5000 K made the camera apply none of the start settings at power-on, while 3800 K applied; which temperatures the firmware takes is unknown (#89).
+- Tiny 2 Lite: the fill of a start setting's group (1.5.0-rc.2) no longer covers the white balance: only `power_on.settings.exposure.mode=auto` and `power_on.settings.focus.mode=continuous` store their whole group; nothing writes the white balance bytes but `power_on.settings.image.white_balance.auto=null`, which clears the group (#89).
+- `obsbot-proto`: `writable_null` may stand on a read-only leaf: `null` (clearing it) is then the only value a `set` accepts, and any other value is refused as read-only (`invalid`). Such a leaf has `asleep` and `settle_ms` as a writable one. The validator, `describe`, the command line, the completions and `scripts/check-model.sh` (the `null` row alone, no row while the leaf holds a value) follow it (#89).
+
 ## [1.5.0-rc.2] - 2026-12-05
 
 Second release candidate: the rc.1 check on the camera found that a start setting's mode written

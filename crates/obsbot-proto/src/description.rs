@@ -222,7 +222,8 @@ pub struct Setting {
     #[serde(default)]
     pub nullable: bool,
     /// A `set` accepts `null`: it clears the camera's setting, which then reads "not set"
-    /// (`null`). Only on a writable, nullable leaf.
+    /// (`null`). Only on a nullable leaf; on a read-only leaf `null` is the only value a `set`
+    /// accepts (the leaf can be read and cleared, not written with a value).
     #[serde(default, skip_serializing_if = "is_false")]
     pub writable_null: bool,
     /// `false`: the camera accepts the setting but cannot report it.
@@ -447,7 +448,8 @@ impl Setting {
         self
     }
 
-    /// Read-only: no writable values, no asleep behaviour, no settle bound.
+    /// Read-only: no writable values, no asleep behaviour, no settle bound. A later
+    /// [`writable_null`](Setting::writable_null) makes `null` its only write.
     pub fn readonly(mut self) -> Setting {
         self.readonly = true;
         self.writable.clear();
@@ -467,6 +469,12 @@ impl Setting {
         self.nullable = true;
         self.writable_null = true;
         self
+    }
+
+    /// A `set` may name this leaf: it is writable, or read-only with `writable_null`, where
+    /// `null` (clearing it) is its only write.
+    pub fn settable(&self) -> bool {
+        !self.readonly || self.writable_null
     }
 
     /// `readback: false`: the camera accepts the value but cannot report it; no settle bound.

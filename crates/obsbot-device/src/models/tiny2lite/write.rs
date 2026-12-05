@@ -113,7 +113,9 @@ fn stored_area_max(link: &mut Link, leaf: &str, ctx: &Ctx) -> Result<f64> {
 /// byte) pairs, only that leaf's own bytes (a mode's write adds the rest of its group,
 /// [`whole_group`]). `null` writes the group's "not set": `ff`, and for the exposure group
 /// `ff` at byte 6 and `80` at byte 8 (capture 08). The tracking profile has the block's own
-/// encoding (sport is 1 there, 2 live), never the live encoder's.
+/// encoding (sport is 1 there, 2 live), never the live encoder's. The white balance group is
+/// only cleared (`null`): a manual one at 5000 K made the camera apply none of the start
+/// settings (1.5.0-rc.2 check), so no value of it is written.
 pub fn start_setting(leaf: &str, v: &Value) -> Result<Vec<(usize, u8)>> {
     use decode::start::*;
     let enum_or_unset = |table: &[(&str, u8)], at: usize| -> Result<Vec<(usize, u8)>> {
@@ -147,15 +149,8 @@ pub fn start_setting(leaf: &str, v: &Value) -> Result<Vec<(usize, u8)>> {
         "power_on.settings.exposure.compensation" => {
             Ok(vec![(COMPENSATION, small(COMPENSATION_MAX)?)])
         }
-        "power_on.settings.image.white_balance.auto" => match v {
-            Value::Null => Ok(vec![(WHITE_BALANCE, UNSET)]),
-            Value::Bool(false) => Ok(vec![(WHITE_BALANCE, WB_MANUAL)]),
-            _ => Err(wrong(leaf, v)),
-        },
-        "power_on.settings.image.white_balance.temperature" => {
-            let k = u16::try_from(int(leaf, v)?).map_err(|_| wrong(leaf, v))?;
-            let [lo, hi] = k.to_le_bytes();
-            Ok(vec![(TEMPERATURE, lo), (TEMPERATURE + 1, hi)])
+        "power_on.settings.image.white_balance.auto" if v.is_null() => {
+            Ok(vec![(WHITE_BALANCE, UNSET)])
         }
         _ => {
             let i = decode::START_IMAGE
@@ -174,7 +169,7 @@ pub fn start_setting(leaf: &str, v: &Value) -> Result<Vec<(usize, u8)>> {
 
 /// A start setting's mode and the leaves of its group that the camera's handler reads only
 /// under it, each with the live leaf whose value fills it ([`whole_group`]).
-pub const GROUPS: [(&str, &[(&str, &str)]); 3] = [
+pub const GROUPS: [(&str, &[(&str, &str)]); 2] = [
     (
         "power_on.settings.focus.mode",
         &[("power_on.settings.focus.region", "focus.region")],
@@ -188,13 +183,6 @@ pub const GROUPS: [(&str, &[(&str, &str)]); 3] = [
                 "exposure.compensation",
             ),
         ],
-    ),
-    (
-        "power_on.settings.image.white_balance.auto",
-        &[(
-            "power_on.settings.image.white_balance.temperature",
-            "image.white_balance.temperature",
-        )],
     ),
 ];
 

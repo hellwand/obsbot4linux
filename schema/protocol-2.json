@@ -826,7 +826,7 @@
           "type": "array"
         },
         "writable_null": {
-          "description": "A `set` accepts `null`: it clears the camera's setting, which then reads \"not set\"\n(`null`). Only on a writable, nullable leaf.",
+          "description": "A `set` accepts `null`: it clears the camera's setting, which then reads \"not set\"\n(`null`). Only on a nullable leaf; on a read-only leaf `null` is the only value a `set`\naccepts (the leaf can be read and cleared, not written with a value).",
           "type": "boolean"
         }
       },

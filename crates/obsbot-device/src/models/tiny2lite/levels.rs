@@ -394,12 +394,12 @@ pub const LEVELS: &[Row] = &[
     row(
         "power_on.settings.image.white_balance.auto",
         Level::Captured,
-        "capture 08b; measured 2026-12-05 (#89: false applied at power-on); true: Inferred (read name only)",
+        "capture 08b; measured 2026-12-05 (#89: false with 3800 K applied at power-on; with 5000 K nothing applied, rc.2 check); true: Inferred (read name only)",
     ),
     row(
         "power_on.settings.image.white_balance.temperature",
         Level::Captured,
-        "capture 08b; measured 2026-12-05 (#89: 3800 applied at power-on)",
+        "capture 08b; measured 2026-12-05 (#89: 3800 applied at power-on; 5000 not, rc.2 check)",
     ),
     row(
         "power_on.settings.image.contrast",

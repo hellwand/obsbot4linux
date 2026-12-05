@@ -277,14 +277,14 @@ pub fn touched(plan: &[Group], target: Target<'_>) -> Vec<String> {
 /// The leaves that go first in a patch (8.8), in this order: `exposure.anti_flicker` before
 /// `exposure.mode` (CAM-13, measured 2026-11-25: written right after `exposure.mode=manual`, an
 /// anti-flicker change is lost; written before it, both read back), the `requires` paths of the
-/// description (`exposure.mode`, `image.white_balance.auto`, `focus.mode` and their
-/// `power_on.settings.*` counterparts), `exposure.mode` also before `exposure.gain`,
+/// description (`exposure.mode`, `image.white_balance.auto`, `focus.mode` and the
+/// `power_on.settings.*` exposure and focus modes), `exposure.mode` also before `exposure.gain`,
 /// the live leaves that fill a stored group (`exposure.region`, `exposure.compensation`,
-/// `focus.region`, `image.white_balance.temperature`) after their live modes and before the
-/// `power_on.settings.*` modes, which take them from the model's memory ([`super::write::GROUPS`]),
+/// `focus.region`) after their live modes and before the `power_on.settings.*` modes, which
+/// take them from the model's memory ([`super::write::GROUPS`]),
 /// `tracking.mode` before `framing.*`, and `sleep.auto.seconds` before `sleep.auto.enabled`, so
 /// that switching auto-sleep on in the same patch uses the new time.
-pub const FIRST: [&str; 13] = [
+pub const FIRST: [&str; 11] = [
     "exposure.anti_flicker",
     "exposure.mode",
     "image.white_balance.auto",
@@ -292,9 +292,7 @@ pub const FIRST: [&str; 13] = [
     "exposure.region",
     "exposure.compensation",
     "focus.region",
-    "image.white_balance.temperature",
     "power_on.settings.exposure.mode",
-    "power_on.settings.image.white_balance.auto",
     "power_on.settings.focus.mode",
     "tracking.mode",
     "sleep.auto.seconds",

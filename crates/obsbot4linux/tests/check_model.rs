@@ -264,22 +264,23 @@ fn fake_a_passes_every_row_and_is_left_as_it_was() {
         row(&rows, "setting", "led.blink", "true").result,
         "pass (confirmed)"
     );
-    // #89: a stored start setting is cleared with null (its own row), and a bool that lists
-    // its writable value gets no row for the other one (never seen applied at power-on)
+    // #89: a stored start setting is cleared with null (its own row); the start white
+    // balance, read-only but clearable (1.5.0-rc.2 check), gets the null row alone and its
+    // temperature no row at all
     for (path, value) in [
         ("power_on.settings.tracking.profile", "null"),
         ("power_on.settings.image.contrast", "null"),
-        ("power_on.settings.image.white_balance.auto", "false"),
         ("power_on.settings.image.white_balance.auto", "null"),
     ] {
         assert_eq!(row(&rows, "setting", path, value).result, "pass", "{path}");
     }
-    assert!(
-        !rows.iter().any(|r| r.kind == "setting"
-            && r.path == "power_on.settings.image.white_balance.auto"
-            && r.value == "true"),
-        "{rows:#?}"
-    );
+    let wb: Vec<&Row> = rows
+        .iter()
+        .filter(|r| {
+            r.kind == "setting" && r.path.starts_with("power_on.settings.image.white_balance.")
+        })
+        .collect();
+    assert_eq!(wb.len(), 1, "{wb:#?}");
     // the restart rows (spec 9.4: only with --destructive, last)
     let restart = row(&rows, "setting", "audio.enabled", "false");
     assert_eq!(

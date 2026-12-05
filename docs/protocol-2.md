@@ -170,8 +170,8 @@ connection.
 | `type`                                          | `bool`, `enum`, `number`, `range` `{min,max}`, `pose` `{pan,tilt,zoom}`, `point` `{x,y}`, `box` `{left,top,right,bottom}`, `string`, `list` |
 | `label`                                         | English, for CLI output                                                                                                                     |
 | `readonly`, `nullable`, `readback`, `no_effect` | always present; `readback: false` means the camera cannot report the value                                                                  |
-| `writable_null`                                 | `true`: a `set` may write `null`, which clears the setting ("not set"); only on a writable, nullable leaf; absent when false                |
-| `asleep`                                        | `accepted`, `ignored` or `unknown`; on every writable leaf                                                                                  |
+| `writable_null`                                 | `true`: a `set` may write `null`, which clears the setting ("not set"); only on a nullable leaf; on a read-only leaf `null` is the only value a `set` accepts; absent when false |
+| `asleep`                                        | `accepted`, `ignored` or `unknown`; on every writable leaf and every read-only leaf with `writable_null`                                     |
 | `values`, `writable`                            | enum: every value a state may show, and the ones a `set` accepts (on every writable enum); bool: `writable` only where a `set` accepts one value alone (`"true"` or `"false"`) |
 | `min`, `max`, `step`, `precision`               | a number; for `range`, `pose`, `point`, `box` an object with one number per component                                                       |
 | `unit`                                          | `deg`, `deg/s`, `factor`, `us`, `K`, `percent`, `s`, `fraction`, `fps`; per component for a `pose`; absent for a raw camera value           |
@@ -181,7 +181,7 @@ connection.
 | `requires`                                      | `[{path, equals}…]`, checked against the current state with the patch applied                                                               |
 | `default`                                       | the camera's own default as it reports it                                                                                                   |
 | `live`                                          | the live topic of a volatile leaf                                                                                                           |
-| `settle_ms`                                     | the longest time the readback may lag a write; on every writable leaf with a readback                                                       |
+| `settle_ms`                                     | the longest time the readback may lag a write; on every writable leaf with a readback, a read-only one with `writable_null` included          |
 | `warning`                                       | `restart`, `destructive`; a destructive action needs `confirm: true`; a `set` names a `restart` leaf alone                                  |
 
 **Action**: `label`, `params` (name → Setting), `result` (name → Setting, optional), `asleep`,
@@ -199,7 +199,8 @@ connection.
   where `nullable`), the leaf was never read (it is in `unread`), or a `readback: false` leaf
   not written since the device last became available.
 - A `set` writes `null` only to a leaf with `writable_null`: it clears a setting the camera
-  stores, which then reads `null` ("not set").
+  stores, which then reads `null` ("not set"). A read-only leaf with `writable_null` takes
+  `null` and nothing else; another value is refused as read-only (`invalid`).
 - `unread` lists the leaf paths never read since the device last became available, and those
   whose last read failed (they keep their last value). While the camera is asleep, the
   leaves of a group that is not read asleep and that the camera does not keep asleep (the
@@ -280,8 +281,8 @@ line here.
 | `power_on.settings.focus.mode`, `power_on.settings.focus.region`                         | enum         | –                          | focus and focus region applied at power-on; `null` not set; a mode written alone also stores the live region                                                                                                       |
 | `power_on.settings.exposure.mode`, `power_on.settings.exposure.region`                   | enum         | –                          | exposure and metering applied at power-on; `null` not set; a mode written alone also stores the live metering and compensation                                                                                     |
 | `power_on.settings.exposure.compensation`                                                | number       | –                          | exposure compensation applied at power-on, as `exposure.compensation`; `null` not set                                                                                                                              |
-| `power_on.settings.image.white_balance.auto`                                             | bool         | –                          | white balance mode applied at power-on; `null` not set; `false` written alone also stores the live temperature                                                                                                     |
-| `power_on.settings.image.white_balance.temperature`                                      | number       | K                          | white balance temperature applied at power-on; `null` not set                                                                                                                                                      |
+| `power_on.settings.image.white_balance.auto`                                             | bool         | –                          | white balance mode applied at power-on; `null` not set; read-only but for `null`, which clears the group (a manual one at 5000 K made the camera apply no start setting, #89) |
+| `power_on.settings.image.white_balance.temperature`                                      | number       | K                          | white balance temperature applied at power-on; `null` not set; read-only, cleared with the mode's `null`                                                                                                        |
 | `power_on.settings.image.contrast`, `.saturation`, `.sharpness`, `.hue`                  | number       | –                          | picture values 0–100 applied at power-on; `null` not set                                                                                                                                                           |
 
 Paths of the test models only (fake mode): `beacon.color` (enum) and `beacon.pulse` (bool) of

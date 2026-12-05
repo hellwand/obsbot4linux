@@ -552,25 +552,25 @@ pub fn description() -> Description {
             )
             .requires("power_on.settings.exposure.mode", json!("auto")),
         )
+        // read and cleared only: a block with manual white balance at 5000 K made the camera
+        // apply none of the start settings at power-on, one with 3800 K applied (1.5.0-rc.2
+        // check, 2026-12-05); which temperatures the firmware takes is unknown. `null` clears
+        // the group (byte 13 `ff`), the temperature with it
         .setting(
             "power_on.settings.image.white_balance.auto",
-            w(
-                // true (byte 13 = 0) only reads: never seen applied at power-on
-                Setting::boolean("Automatic white balance at power-on")
-                    .writable_only(&["false"])
-                    .writable_null(),
-            ),
+            w(Setting::boolean("Automatic white balance at power-on")
+                .readonly()
+                .writable_null()),
         )
         .setting(
             "power_on.settings.image.white_balance.temperature",
-            w(
-                Setting::number("White balance temperature at power-on", 2000.0, 10_000.0)
-                    .step(100.0)
-                    .unit(Unit::Kelvin)
-                    .precision(1.0)
-                    .nullable(),
-            )
-            .requires("power_on.settings.image.white_balance.auto", json!(false)),
+            Setting::number("White balance temperature at power-on", 2000.0, 10_000.0)
+                .step(100.0)
+                .unit(Unit::Kelvin)
+                .precision(1.0)
+                .nullable()
+                .readonly()
+                .requires("power_on.settings.image.white_balance.auto", json!(false)),
         )
         .setting(
             "power_on.settings.image.contrast",
@@ -1024,7 +1024,7 @@ mod tests {
             );
         }
         for (path, s) in &d.settings {
-            if !s.readonly && s.readback {
+            if s.settable() && s.readback {
                 assert_eq!(s.settle_ms, Some(SETTLE_MS), "{path}");
             }
         }

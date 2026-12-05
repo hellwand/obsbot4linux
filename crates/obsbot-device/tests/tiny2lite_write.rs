@@ -529,9 +529,9 @@ fn write_start(
     write_start_on(recorded(), block, leaf, value)
 }
 
-/// [`write_start`] on `camera`, after the model read its live groups (status, `uvc` and, while
-/// the automatic white balance is off, the temperature) as the daemon's poll does: a start
-/// setting's mode fills its group from them. The reads send nothing.
+/// [`write_start`] on `camera`, after the model read its live groups (status and `uvc`) as the
+/// daemon's poll does: a start setting's mode fills its group from them. The reads send
+/// nothing.
 fn write_start_on(
     camera: obsbot_device::transport::replay::Replay,
     block: &[u8],
@@ -544,7 +544,6 @@ fn write_start_on(
     let (mut cam, log) = model(camera.answer(0x04, 0x3e84, block));
     cam.read("status", &Ctx::none()).unwrap();
     cam.read("uvc", &Ctx::none()).unwrap();
-    let _ = cam.read("uvc_white_balance", &Ctx::none());
     cam.apply(leaf, &value, &Ctx::none())
         .unwrap_or_else(|e| panic!("{leaf} = {value}: {e}"));
     let frames = log
@@ -559,21 +558,16 @@ fn write_start_on(
     (frames, data)
 }
 
-/// The leaves of the session's block, the values it wrote and the bytes each owns in the
-/// block (the camera's handler, #89).
-const T1_LEAVES: [(&str, &str, &[usize]); 12] = [
+/// The leaves of the session's block that a `set` writes with a value, the values it wrote and
+/// the bytes each owns in the block (the camera's handler, #89). The session's white balance
+/// (bytes 13-15) is only read and cleared since the 1.5.0-rc.2 check.
+const T1_LEAVES: [(&str, &str, &[usize]); 10] = [
     ("power_on.settings.tracking.profile", r#""sport""#, &[1]),
     ("power_on.settings.focus.mode", r#""continuous""#, &[2]),
     ("power_on.settings.focus.region", r#""global""#, &[3]),
     ("power_on.settings.exposure.mode", r#""auto""#, &[6]),
     ("power_on.settings.exposure.region", r#""global""#, &[7]),
     ("power_on.settings.exposure.compensation", "12", &[8]),
-    ("power_on.settings.image.white_balance.auto", "false", &[13]),
-    (
-        "power_on.settings.image.white_balance.temperature",
-        "3800",
-        &[14, 15],
-    ),
     ("power_on.settings.image.contrast", "60", &[20]),
     ("power_on.settings.image.saturation", "40", &[21]),
     ("power_on.settings.image.sharpness", "70", &[22]),
@@ -602,7 +596,6 @@ fn group_of(leaf: &str) -> &'static [usize] {
     match leaf {
         "power_on.settings.focus.mode" => &[3],
         "power_on.settings.exposure.mode" => &[7, 8],
-        "power_on.settings.image.white_balance.auto" => &[14, 15],
         _ => &[],
     }
 }
@@ -611,12 +604,14 @@ fn group_of(leaf: &str) -> &'static [usize] {
 /// block in every byte they own, and each write leaves every other byte as the camera
 /// reported it (the start mode, the groups of the other leaves, the stale bytes the vendor app
 /// leaves behind), but for a mode the unset rest of its group, which it fills. The result
-/// reads back as the session's values.
+/// reads back as the session's values; its white balance group, which no `set` writes with a
+/// value, is there from the start, as a block the vendor app stored.
 #[test]
 fn start_settings_patch_only_their_own_bytes_and_give_the_measured_block() {
     use obsbot_device::models::tiny2lite::decode;
     let t1 = hex(MEASURED_T1);
     let mut block = hex(UNSET_BLOCK);
+    block[13..16].copy_from_slice(&t1[13..16]);
     for (leaf, value, owned) in T1_LEAVES {
         let (_, written) = write_start(&block, leaf, serde_json::from_str(value).unwrap());
         for (i, (before, after)) in block.iter().zip(&written).enumerate() {
@@ -675,12 +670,10 @@ fn a_start_mode_written_alone_stores_its_whole_group() {
     assert_eq!(alone, want, "only the exposure group changes");
 }
 
-/// The focus and white balance groups the same way: `focus.mode=continuous` stores the live
-/// focus region (status byte 0x0d) at byte 3; `white_balance.auto=false` the live temperature
-/// at bytes 14-15 (u16 LE Kelvin), and while the camera's white balance is automatic (its
-/// temperature not read, #386) the live leaf's default, 5000 K.
+/// The focus group the same way: `focus.mode=continuous` stores the live focus region (status
+/// byte 0x0d) at byte 3.
 #[test]
-fn the_focus_and_white_balance_modes_store_their_whole_group() {
+fn the_focus_mode_stores_its_whole_group() {
     let unset = hex(UNSET_BLOCK);
     let mut status = block(STATUS);
     status[0x0d] = 0; // live focus region global
@@ -691,15 +684,41 @@ fn the_focus_and_white_balance_modes_store_their_whole_group() {
         json!("continuous"),
     );
     assert_eq!(&focus[2..4], [0x01, 0x00]);
-    let manual = recorded().ctrl(0x0098_090c, 0).ctrl(0x0098_091a, 4600);
-    let leaf = "power_on.settings.image.white_balance.auto";
-    let (_, wb) = write_start_on(manual, &unset, leaf, json!(false));
-    assert_eq!(&wb[13..16], [0x05, 0xf8, 0x11], "4600 K");
-    let (_, wb) = write_start(&unset, leaf, json!(false));
-    assert_eq!(&wb[13..16], [0x05, 0x88, 0x13], "5000 K");
-    for (i, (a, b)) in unset.iter().zip(&wb).enumerate() {
-        if !(13..16).contains(&i) {
-            assert_eq!(a, b, "byte {i} kept");
+}
+
+/// The fill stores no white balance: a manual group at 5000 K (the live default the rc.2 fill
+/// wrote) made the camera apply none of the start settings at power-on, 3800 K applied
+/// (1.5.0-rc.2 check, 2026-12-05). No mode, the white balance mode with a value included,
+/// adds a byte of 13-15, on an unset block or on one the vendor app stored, with the live
+/// manual temperature known.
+#[test]
+fn the_fill_never_touches_the_white_balance_group() {
+    use obsbot_device::models::tiny2lite::write::whole_group;
+    let (cam, _) = model(recorded());
+    let desc = cam.description().clone();
+    let live: obsbot_proto::Values = [
+        ("exposure.region", json!("face")),
+        ("exposure.compensation", json!(9)),
+        ("focus.region", json!("global")),
+        ("image.white_balance.auto", json!(false)),
+        ("image.white_balance.temperature", json!(5000)),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
+    for block in [hex(UNSET_BLOCK), hex(MEASURED_T1)] {
+        for (leaf, value) in [
+            ("power_on.settings.exposure.mode", json!("auto")),
+            ("power_on.settings.focus.mode", json!("continuous")),
+            ("power_on.settings.image.white_balance.auto", json!(false)),
+            ("power_on.settings.image.white_balance.auto", Value::Null),
+        ] {
+            let fill = whole_group(&desc, &live, leaf, &value, &block, &[])
+                .unwrap_or_else(|e| panic!("{leaf} = {value}: {e}"));
+            assert!(
+                fill.iter().all(|(at, _)| !(13..16).contains(at)),
+                "{leaf} = {value} fills {fill:?}"
+            );
         }
     }
 }
@@ -842,21 +861,48 @@ fn the_start_profile_has_the_block_encoding() {
     assert!(log.sent().is_empty(), "nothing sent, not even the read");
 }
 
-/// The automatic white balance at power-on (byte 13 = 0) was never seen applied: a set of
-/// `true` is refused, and the model sends nothing for it; `false` is `05` (measured).
+/// The start white balance is read and cleared only (1.5.0-rc.2 check, 2026-12-05: a block
+/// with manual white balance at 5000 K made the camera apply none of the start settings at
+/// power-on, 3800 K applied; which temperatures the firmware takes is unknown). A `set` of
+/// either mode value or of a temperature is refused as read-only before anything is sent,
+/// `null` on the mode passes (and writes `ff` at byte 13, the null test above); the model
+/// itself sends nothing for a value, not even the read of the block.
 #[test]
-fn the_start_white_balance_writes_only_manual() {
-    use obsbot_proto::validate::{Fit, check_value};
-    let leaf = "power_on.settings.image.white_balance.auto";
+fn the_start_white_balance_is_only_cleared() {
+    use obsbot_proto::state::{Patch, State};
+    use obsbot_proto::validate::validate_set;
+    let auto = "power_on.settings.image.white_balance.auto";
+    let temperature = "power_on.settings.image.white_balance.temperature";
     let (cam, _) = model(recorded());
-    let s = &cam.description().settings[leaf];
-    assert!(check_value(s, &json!(true), Fit::Write).is_err());
-    assert!(check_value(s, &json!(false), Fit::Write).is_ok());
-    assert!(check_value(s, &Value::Null, Fit::Write).is_ok());
+    let desc = cam.description().clone();
+    let state = State::new(true);
+    let patch = |leaf: &str, v: &Value| {
+        let mut p = serde_json::Map::new();
+        p.insert(leaf.to_string(), v.clone());
+        Patch(p)
+    };
+    for (leaf, value) in [
+        (auto, json!(false)),
+        (auto, json!(true)),
+        (temperature, json!(3800)),
+        (temperature, json!(5000)),
+        (temperature, Value::Null),
+    ] {
+        let refusal = validate_set(&desc, &state, &patch(leaf, &value)).unwrap_err();
+        assert_eq!(
+            refusal.code,
+            obsbot_proto::ErrorCode::Invalid,
+            "{leaf} = {value}"
+        );
+        assert!(refusal.message.contains("read-only"), "{}", refusal.message);
+    }
+    assert!(validate_set(&desc, &state, &patch(auto, &Value::Null)).is_ok());
     let unset = hex(UNSET_BLOCK);
-    let (mut cam, log) = model(recorded().answer(0x04, 0x3e84, &unset));
-    assert!(cam.apply(leaf, &json!(true), &Ctx::none()).is_err());
-    assert!(log.sent().is_empty());
+    for (leaf, value) in [(auto, json!(false)), (temperature, json!(3800))] {
+        let (mut cam, log) = model(recorded().answer(0x04, 0x3e84, &unset));
+        assert!(cam.apply(leaf, &value, &Ctx::none()).is_err(), "{leaf}");
+        assert!(log.sent().is_empty(), "{leaf}: nothing sent");
+    }
 }
 
 /// A start pose set after a settings write keeps the settings: `power_on.set_pose` writes the
