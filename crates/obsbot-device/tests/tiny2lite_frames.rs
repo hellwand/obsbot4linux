@@ -83,6 +83,7 @@ fn ledger_row(leaf: &str) -> Vec<Frame> {
         "sleep.wake_zoom" => vec![short(0x15)],
         "power_on.mode" => vec![short(0x19)],
         "power_on.start.mode" => one(0x3e44),
+        l if l.starts_with("power_on.settings.") => one(0x3e44),
         other => panic!("{other}: no ledger row in this test"),
     }
 }
@@ -91,11 +92,22 @@ fn bound(b: &Option<Bound>, component: Option<&str>) -> Option<f64> {
     b.as_ref().and_then(|b| b.get(component))
 }
 
-/// The boundary values of a writable leaf: both bools, every writable enum value, the minimum
-/// and the maximum of a number (the minimum and one more where it has no maximum), the widest
-/// range.
+/// The boundary values of a writable leaf: both bools (or the writable one), every writable
+/// enum value, the minimum and the maximum of a number (the minimum and one more where it has
+/// no maximum), the widest range; and `null` where a set may write it.
 fn boundaries(s: &Setting) -> Vec<Value> {
+    let mut values = values_of(s);
+    if s.writable_null {
+        values.push(Value::Null);
+    }
+    values
+}
+
+fn values_of(s: &Setting) -> Vec<Value> {
     match &s.kind {
+        SettingType::Bool if !s.writable.is_empty() => {
+            s.writable.iter().map(|v| json!(v == "true")).collect()
+        }
         SettingType::Bool => vec![json!(true), json!(false)],
         SettingType::Enum => s.writable.iter().map(|v| json!(v)).collect(),
         SettingType::Number => {
@@ -299,7 +311,7 @@ fn every_setting_at_its_boundaries_sends_exactly_its_ledger_row() {
         .filter(|(_, s)| !s.readonly)
         .map(|(p, s)| (p.clone(), s.clone()))
         .collect();
-    assert_eq!(settings.len(), 58, "every writable leaf of 4.3 is driven");
+    assert_eq!(settings.len(), 70, "every writable leaf of 4.3 is driven");
     for (leaf, setting) in settings {
         for value in boundaries(&setting) {
             let (mut cam, log) = model(recorded());

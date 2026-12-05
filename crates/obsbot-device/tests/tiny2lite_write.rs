@@ -451,3 +451,191 @@ fn a_write_on_a_gone_camera_fails_with_gone() {
         Err(CameraError::Gone)
     );
 }
+
+// #89: the start picture settings, `power_on.settings.*`, in the initial-state block.
+
+/// The block of capture 08 with nothing set: the camera's block before the camera session of
+/// 2026-12-05, and the block it restored at the end (measured 2026-12-05).
+const UNSET_BLOCK: &str =
+    "feffffffffffffff80ffffffffffffff00000000ffffffff00000000000000000000000000000000";
+/// The block written and read back in that session; a USB re-plug applied each value
+/// (measured 2026-12-05).
+const MEASURED_T1: &str =
+    "fe010100000001000c3200100005d80e000000003c28462d00000000000000000000000000000000";
+
+/// Every frame `leaf = value` sends on a camera whose `0x3e84` answers `block`, queries
+/// included, and the data of its `0x3e44` frame.
+fn write_start(
+    block: &[u8],
+    leaf: &str,
+    value: Value,
+) -> (Vec<obsbot_device::contract::Frame>, Vec<u8>) {
+    use obsbot_device::models::tiny2lite::model::SELECTORS;
+    use obsbot_device::transport::checked::classify;
+    use obsbot_device::transport::replay::Sent;
+    let (mut cam, log) = model(recorded().answer(0x04, 0x3e84, block));
+    cam.apply(leaf, &value, &Ctx::none())
+        .unwrap_or_else(|e| panic!("{leaf} = {value}: {e}"));
+    let frames = log
+        .sent()
+        .into_iter()
+        .map(|s| match s {
+            Sent::Xu { selector, data } => classify(&SELECTORS, selector, &data).unwrap(),
+            Sent::Ctrl { .. } => panic!("{leaf}: no UVC control"),
+        })
+        .collect();
+    let data = payloads(&log).pop().expect("one 0x3e44 frame");
+    (frames, data)
+}
+
+/// The leaves of the session's block, the values it wrote and the bytes each owns in the
+/// block (the camera's handler, #89).
+const T1_LEAVES: [(&str, &str, &[usize]); 12] = [
+    ("power_on.settings.tracking.profile", r#""sport""#, &[1]),
+    ("power_on.settings.focus.mode", r#""continuous""#, &[2]),
+    ("power_on.settings.focus.region", r#""global""#, &[3]),
+    ("power_on.settings.exposure.mode", r#""auto""#, &[6]),
+    ("power_on.settings.exposure.region", r#""global""#, &[7]),
+    ("power_on.settings.exposure.compensation", "12", &[8]),
+    ("power_on.settings.image.white_balance.auto", "false", &[13]),
+    (
+        "power_on.settings.image.white_balance.temperature",
+        "3800",
+        &[14, 15],
+    ),
+    ("power_on.settings.image.contrast", "60", &[20]),
+    ("power_on.settings.image.saturation", "40", &[21]),
+    ("power_on.settings.image.sharpness", "70", &[22]),
+    ("power_on.settings.image.hue", "45", &[23]),
+];
+
+/// Each write is one read and one write of the block: query `0x3e84`, then framed `0x3e44`
+/// with nothing after it (the camera sends no reply to it, measured 2026-12-05; the readback
+/// is the next poll of `0x3e84`).
+#[test]
+fn a_start_setting_reads_the_block_and_writes_it_once() {
+    let unset = hex(UNSET_BLOCK);
+    for (leaf, value, _) in T1_LEAVES {
+        let (frames, _) = write_start(&unset, leaf, serde_json::from_str(value).unwrap());
+        let query = obsbot_device::contract::Frame::Query {
+            selector: 2,
+            receiver: 0x04,
+            command: 0x3e84,
+        };
+        assert_eq!(frames, [query, framed(0x3e44)], "{leaf}");
+    }
+}
+
+/// The values of the session written one at a time from the unset block give the session's
+/// block in every byte they own, and each write leaves every other byte as the camera
+/// reported it (the start mode, the groups of the other leaves, the stale bytes the vendor app
+/// leaves behind). The result reads back as the session's values.
+#[test]
+fn start_settings_patch_only_their_own_bytes_and_give_the_measured_block() {
+    use obsbot_device::models::tiny2lite::decode;
+    let t1 = hex(MEASURED_T1);
+    let mut block = hex(UNSET_BLOCK);
+    for (leaf, value, owned) in T1_LEAVES {
+        let (_, written) = write_start(&block, leaf, serde_json::from_str(value).unwrap());
+        for (i, (before, after)) in block.iter().zip(&written).enumerate() {
+            if owned.contains(&i) {
+                assert_eq!(*after, t1[i], "{leaf}: byte {i} as measured");
+            } else {
+                assert_eq!(after, before, "{leaf}: byte {i} kept");
+            }
+        }
+        block = written;
+    }
+    assert_eq!(decode::start_settings(&block), decode::start_settings(&t1));
+}
+
+/// `null` puts back the "not set" of the leaf's group (capture 08): `ff`, and for the exposure
+/// group `ff` at byte 6 and `80` at byte 8 (byte 7 stays); every other byte stays as read.
+#[test]
+fn a_null_start_setting_writes_the_unset_pattern_of_its_group() {
+    let t1 = hex(MEASURED_T1);
+    let rows: &[(&str, &[(usize, u8)])] = &[
+        ("power_on.settings.tracking.profile", &[(1, 0xff)]),
+        ("power_on.settings.focus.mode", &[(2, 0xff)]),
+        ("power_on.settings.exposure.mode", &[(6, 0xff), (8, 0x80)]),
+        ("power_on.settings.image.white_balance.auto", &[(13, 0xff)]),
+        ("power_on.settings.image.contrast", &[(20, 0xff)]),
+        ("power_on.settings.image.saturation", &[(21, 0xff)]),
+        ("power_on.settings.image.sharpness", &[(22, 0xff)]),
+        ("power_on.settings.image.hue", &[(23, 0xff)]),
+    ];
+    for (leaf, unset) in rows {
+        let (_, written) = write_start(&t1, leaf, Value::Null);
+        let mut want = t1.clone();
+        for (at, b) in *unset {
+            want[*at] = *b;
+        }
+        assert_eq!(written, want, "{leaf} = null");
+    }
+    // the session's own restore: every group back to not set gives the unset block again
+    let mut block = t1;
+    for (leaf, _) in rows {
+        block = write_start(&block, leaf, Value::Null).1;
+    }
+    let unset = hex(UNSET_BLOCK);
+    for i in [1, 2, 6, 8, 13, 20, 21, 22, 23] {
+        assert_eq!(block[i], unset[i], "byte {i}");
+    }
+}
+
+/// The block's tracking profile is not the live one: sport is `01` there (applied as sport
+/// at power-on, measured 2026-12-05), `02` live; standard `00` (capture 08b). headroom has no
+/// block value: the description refuses it, and the model sends nothing for it.
+#[test]
+fn the_start_profile_has_the_block_encoding() {
+    use obsbot_proto::validate::{Fit, check_value};
+    let unset = hex(UNSET_BLOCK);
+    let leaf = "power_on.settings.tracking.profile";
+    assert_eq!(write_start(&unset, leaf, json!("sport")).1[1], 0x01);
+    assert_eq!(write_start(&unset, leaf, json!("standard")).1[1], 0x00);
+    let (cam, _) = model(recorded());
+    let s = &cam.description().settings[leaf];
+    assert!(check_value(s, &json!("headroom"), Fit::Write).is_err());
+    let (mut cam, log) = model(recorded().answer(0x04, 0x3e84, &unset));
+    assert!(cam.apply(leaf, &json!("headroom"), &Ctx::none()).is_err());
+    assert!(log.sent().is_empty(), "nothing sent, not even the read");
+}
+
+/// The automatic white balance at power-on (byte 13 = 0) was never seen applied: a set of
+/// `true` is refused, and the model sends nothing for it; `false` is `05` (measured).
+#[test]
+fn the_start_white_balance_writes_only_manual() {
+    use obsbot_proto::validate::{Fit, check_value};
+    let leaf = "power_on.settings.image.white_balance.auto";
+    let (cam, _) = model(recorded());
+    let s = &cam.description().settings[leaf];
+    assert!(check_value(s, &json!(true), Fit::Write).is_err());
+    assert!(check_value(s, &json!(false), Fit::Write).is_ok());
+    assert!(check_value(s, &Value::Null, Fit::Write).is_ok());
+    let unset = hex(UNSET_BLOCK);
+    let (mut cam, log) = model(recorded().answer(0x04, 0x3e84, &unset));
+    assert!(cam.apply(leaf, &json!(true), &Ctx::none()).is_err());
+    assert!(log.sent().is_empty());
+}
+
+/// A start pose set after a settings write keeps the settings: `power_on.set_pose` writes the
+/// block it reads back unchanged (4.4).
+#[test]
+fn a_start_pose_after_a_settings_write_keeps_the_settings() {
+    let unset = hex(UNSET_BLOCK);
+    let (_, written) = write_start(&unset, "power_on.settings.image.hue", json!(45));
+    let (mut cam, log) = model(recorded().answer(0x04, 0x3e84, &written));
+    let p = json!({"pose": {"pan": 0, "tilt": 0, "zoom": 1}});
+    let p = p.as_object().unwrap().clone();
+    cam.act(
+        "power_on.set_pose",
+        &p,
+        &obsbot_proto::State::new(true),
+        &Ctx::none(),
+    )
+    .unwrap();
+    let sent = payloads(&log);
+    assert_eq!(sent.len(), 2, "0x3ec4, then 0x3e44");
+    assert_eq!(sent[1], written);
+    assert_eq!(sent[1][23], 45);
+}

@@ -74,6 +74,14 @@ fn uvc(label: &str, min: f64, max: f64, default: f64) -> Setting {
         .default_value(json!(default)))
 }
 
+/// A start picture value 0..100 of the initial-state block (#89); `null` not set.
+fn start_image(label: &str) -> Setting {
+    w(Setting::number(label, 0.0, 100.0)
+        .step(1.0)
+        .precision(1.0)
+        .writable_null())
+}
+
 fn slot() -> Setting {
     Setting::number("Preset slot", 0.0, 2.0).step(1.0)
 }
@@ -470,12 +478,102 @@ pub fn description() -> Description {
         .setting(
             "power_on.start.mode",
             w(
-                // U-18: the start mode after a power cycle was never seen for a mode written from
-                // Linux; only the values recorded as written by the vendor app are writable
-                // (PX-U-18)
-                Setting::enumeration("Initial tracking mode", &start_modes)
-                    .writable_only(&["normal", "unset"]),
+                // U-18: only the start modes recorded as written by the vendor app, and
+                // upper_body, seen applied at power-on (measured 2026-12-05), are writable
+                // (PX-U-18 for the others)
+                Setting::enumeration("Initial tracking mode", &start_modes).writable_only(&[
+                    "normal",
+                    "upper_body",
+                    "unset",
+                ]),
             ),
+        )
+        // #89: the start picture settings of the initial-state block, applied at power-on
+        // (measured 2026-12-05). `null`: not set, the camera keeps the live value at power-on
+        .setting(
+            "power_on.settings.tracking.profile",
+            w(
+                // the block has no headroom (its sport is 1, not the live 2)
+                Setting::enumeration("Tracking profile at power-on", &["standard", "sport"])
+                    .writable_null(),
+            ),
+        )
+        .setting(
+            "power_on.settings.focus.mode",
+            w(
+                // manual (byte 2 = 0) only reads: its position bytes are not written
+                Setting::enumeration("Focus at power-on", &["continuous", "manual"])
+                    .writable_only(&["continuous"])
+                    .writable_null(),
+            ),
+        )
+        .setting(
+            "power_on.settings.focus.region",
+            w(Setting::enumeration("Focus region at power-on", &["face", "global"]).nullable())
+                .requires("power_on.settings.focus.mode", json!("continuous")),
+        )
+        .setting(
+            "power_on.settings.exposure.mode",
+            w(
+                // manual (byte 6 = 0) only reads: its shutter and ISO bytes are not written
+                Setting::enumeration("Exposure at power-on", &["auto", "manual"])
+                    .writable_only(&["auto"])
+                    .writable_null(),
+            ),
+        )
+        .setting(
+            "power_on.settings.exposure.region",
+            w(
+                Setting::enumeration("Exposure metering at power-on", &["face", "global"])
+                    .nullable(),
+            )
+            .requires("power_on.settings.exposure.mode", json!("auto")),
+        )
+        .setting(
+            "power_on.settings.exposure.compensation",
+            w(
+                Setting::number("Exposure compensation at power-on", 0.0, 18.0)
+                    .step(1.0)
+                    .precision(1.0)
+                    .nullable(),
+            )
+            .requires("power_on.settings.exposure.mode", json!("auto")),
+        )
+        .setting(
+            "power_on.settings.image.white_balance.auto",
+            w(
+                // true (byte 13 = 0) only reads: never seen applied at power-on
+                Setting::boolean("Automatic white balance at power-on")
+                    .writable_only(&["false"])
+                    .writable_null(),
+            ),
+        )
+        .setting(
+            "power_on.settings.image.white_balance.temperature",
+            w(
+                Setting::number("White balance temperature at power-on", 2000.0, 10_000.0)
+                    .step(100.0)
+                    .unit(Unit::Kelvin)
+                    .precision(1.0)
+                    .nullable(),
+            )
+            .requires("power_on.settings.image.white_balance.auto", json!(false)),
+        )
+        .setting(
+            "power_on.settings.image.contrast",
+            start_image("Contrast at power-on"),
+        )
+        .setting(
+            "power_on.settings.image.saturation",
+            start_image("Saturation at power-on"),
+        )
+        .setting(
+            "power_on.settings.image.sharpness",
+            start_image("Sharpness at power-on"),
+        )
+        .setting(
+            "power_on.settings.image.hue",
+            start_image("Hue at power-on"),
         )
         .action(
             "gimbal.move",
@@ -743,7 +841,7 @@ mod tests {
     /// `available`, `pending` and `unread`) and every action of 4.4, and nothing else.
     #[test]
     fn it_has_exactly_the_paths_and_actions_of_the_spec() {
-        const LEAVES: [&str; 72] = [
+        const LEAVES: [&str; 84] = [
             "asleep",
             "audio.auto_gain",
             "audio.enabled",
@@ -794,6 +892,18 @@ mod tests {
             "on_air.active",
             "on_air.apps",
             "power_on.mode",
+            "power_on.settings.exposure.compensation",
+            "power_on.settings.exposure.mode",
+            "power_on.settings.exposure.region",
+            "power_on.settings.focus.mode",
+            "power_on.settings.focus.region",
+            "power_on.settings.image.contrast",
+            "power_on.settings.image.hue",
+            "power_on.settings.image.saturation",
+            "power_on.settings.image.sharpness",
+            "power_on.settings.image.white_balance.auto",
+            "power_on.settings.image.white_balance.temperature",
+            "power_on.settings.tracking.profile",
             "power_on.start.mode",
             "power_on.start.pose",
             "power_on.start.source",

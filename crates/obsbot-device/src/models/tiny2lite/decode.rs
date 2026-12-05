@@ -73,10 +73,59 @@ pub const HAND_SIDE: [(&str, u8); 2] = [("right", 0), ("left", 1)];
 /// `focus.mode`: framed `0x3442` (u32), query `0x3642` word 0.
 pub const FOCUS_MODE: [(&str, u8); 3] = [("continuous", 1), ("single", 2), ("manual", 3)];
 /// `power_on.start.mode`: byte 0 of the initial-state block (`0x3e84` / `0x3e44`). Named are
-/// only the bytes the vendor app confirms (U-18): `normal` and `unset` (capture 08) and
-/// `close_up` (its "AI Close-up", measured 2026-11-25). Any other byte, one that Linux wrote
-/// and read back included, shows as `raw:<n>`.
-pub const START_MODE: [(&str, u8); 3] = [("normal", 0x00), ("close_up", 0x02), ("unset", 0xfe)];
+/// only the bytes the vendor app confirms or a power-on showed (U-18): `normal` and `unset`
+/// (capture 08), `close_up` (its "AI Close-up", measured 2026-11-25) and `upper_body` (applied
+/// at power-on, measured 2026-12-05). Any other byte, one that Linux wrote and read back
+/// included, shows as `raw:<n>`.
+pub const START_MODE: [(&str, u8); 4] = [
+    ("normal", 0x00),
+    ("upper_body", 0x01),
+    ("close_up", 0x02),
+    ("unset", 0xfe),
+];
+/// `power_on.settings.tracking.profile`: block byte 1. Not the live encoding of
+/// `tracking.profile` (there sport is 2): the block has no headroom, and sport is 1 (capture
+/// 08b: 0; measured 2026-12-05: 1 applied as sport at power-on).
+pub const START_PROFILE: [(&str, u8); 2] = [("standard", 0), ("sport", 1)];
+/// `power_on.settings.focus.mode`: block byte 2 (1 continuous: capture 08b, measured
+/// 2026-12-05; 0 manual focus at bytes 4-5, read only).
+pub const START_FOCUS: [(&str, u8); 2] = [("manual", 0), ("continuous", 1)];
+/// `power_on.settings.exposure.mode`: block byte 6 (1 auto: capture 08b, measured 2026-12-05;
+/// 0 manual exposure at bytes 9-12, read only).
+pub const START_EXPOSURE: [(&str, u8); 2] = [("manual", 0), ("auto", 1)];
+/// The bytes of the initial-state block that hold the start picture settings (#89), as the
+/// camera's handler reads them: a group's first byte `ff` is "not set".
+pub mod start {
+    pub const PROFILE: usize = 1;
+    pub const FOCUS: usize = 2;
+    pub const FOCUS_REGION: usize = 3;
+    pub const EXPOSURE: usize = 6;
+    pub const EXPOSURE_REGION: usize = 7;
+    pub const COMPENSATION: usize = 8;
+    pub const WHITE_BALANCE: usize = 13;
+    pub const TEMPERATURE: usize = 14;
+    /// contrast, saturation, sharpness, hue, one byte each
+    pub const IMAGE: usize = 20;
+    /// "not set" of every group but the exposure compensation
+    pub const UNSET: u8 = 0xff;
+    /// "not set" of the exposure compensation (byte 8)
+    pub const UNSET_COMPENSATION: u8 = 0x80;
+    /// byte 13: the manual white balance (the temperature at bytes 14-15 applies)
+    pub const WB_MANUAL: u8 = 5;
+    /// byte 13: the automatic white balance (read only: never measured)
+    pub const WB_AUTO: u8 = 0;
+    /// the highest exposure compensation (the live leaf's range, 0..18)
+    pub const COMPENSATION_MAX: u8 = 18;
+    /// the highest contrast, saturation, sharpness and hue the handler takes
+    pub const IMAGE_MAX: u8 = 100;
+}
+/// The four image leaves of the start picture settings, in block order from [`start::IMAGE`].
+pub const START_IMAGE: [&str; 4] = [
+    "power_on.settings.image.contrast",
+    "power_on.settings.image.saturation",
+    "power_on.settings.image.sharpness",
+    "power_on.settings.image.hue",
+];
 
 /// The name of `v` in `table`, else `raw:<v>`.
 pub fn named(table: &[(&str, u8)], v: u8) -> Value {
@@ -433,8 +482,8 @@ pub fn return_after(d: &[u8]) -> Option<Value> {
 }
 
 /// The group `power_on` from the answers to `0x3884` (lead: 3 own, 0–2 a preset slot; then
-/// the pose) and `0x3e84` (the initial-state block: byte 0 the start mode; its settings bytes
-/// are not read: PX-U-19).
+/// the pose) and `0x3e84` (the initial-state block: byte 0 the start mode, then the start
+/// picture settings, [`start_settings`]).
 pub fn power_on(source: &[u8], block: &[u8]) -> Option<Values> {
     let (lead, pose) = presets::parse_pose(source)?;
     if block.len() < 24 {
@@ -451,7 +500,98 @@ pub fn power_on(source: &[u8], block: &[u8]) -> Option<Values> {
     );
     v.insert("power_on.start.pose".into(), pose_value(&pose));
     v.insert("power_on.start.mode".into(), named(&START_MODE, block[0]));
+    v.extend(start_settings(block));
     Some(v)
+}
+
+/// A byte of the block that is "not set" at `ff`, else its name in `table`.
+fn unset_or(table: &[(&str, u8)], b: u8) -> Value {
+    if b == start::UNSET {
+        Value::Null
+    } else {
+        named(table, b)
+    }
+}
+
+/// A number byte of the block: `ff` not set, up to `max` the number, else `raw:<n>`.
+fn unset_or_number(b: u8, max: u8) -> Value {
+    match b {
+        start::UNSET => Value::Null,
+        n if n <= max => number(f64::from(n)),
+        other => raw(i64::from(other)),
+    }
+}
+
+/// The start picture settings (`power_on.settings.*`, #89) from the initial-state block (at
+/// least 24 bytes), each `null` while not set. A value the camera only reads under another
+/// byte is `null` without it, as the camera's handler skips it: the focus region needs the
+/// continuous focus (byte 2 = 1), the exposure region and compensation the automatic exposure
+/// (byte 6 = 1), the temperature the manual white balance (byte 13 = 5).
+pub fn start_settings(block: &[u8]) -> Values {
+    use start::*;
+    let mut v = Values::new();
+    let mut put = |path: &str, value: Value| {
+        v.insert(path.to_string(), value);
+    };
+    put(
+        "power_on.settings.tracking.profile",
+        unset_or(&START_PROFILE, block[PROFILE]),
+    );
+    put(
+        "power_on.settings.focus.mode",
+        unset_or(&START_FOCUS, block[FOCUS]),
+    );
+    put(
+        "power_on.settings.focus.region",
+        if block[FOCUS] == 1 {
+            named(&REGION, block[FOCUS_REGION])
+        } else {
+            Value::Null
+        },
+    );
+    put(
+        "power_on.settings.exposure.mode",
+        unset_or(&START_EXPOSURE, block[EXPOSURE]),
+    );
+    let auto_exposure = block[EXPOSURE] == 1;
+    put(
+        "power_on.settings.exposure.region",
+        if auto_exposure {
+            named(&REGION, block[EXPOSURE_REGION])
+        } else {
+            Value::Null
+        },
+    );
+    put(
+        "power_on.settings.exposure.compensation",
+        if auto_exposure {
+            unset_or_number(block[COMPENSATION], COMPENSATION_MAX)
+        } else {
+            Value::Null
+        },
+    );
+    put(
+        "power_on.settings.image.white_balance.auto",
+        match block[WHITE_BALANCE] {
+            UNSET => Value::Null,
+            WB_AUTO => Value::Bool(true),
+            WB_MANUAL => Value::Bool(false),
+            other => raw(i64::from(other)),
+        },
+    );
+    put(
+        "power_on.settings.image.white_balance.temperature",
+        if block[WHITE_BALANCE] == WB_MANUAL {
+            let k = u16::from_le_bytes([block[TEMPERATURE], block[TEMPERATURE + 1]]);
+            number(f64::from(k))
+        } else {
+            Value::Null
+        },
+    );
+    for (i, leaf) in START_IMAGE.iter().enumerate() {
+        put(leaf, unset_or_number(block[IMAGE + i], IMAGE_MAX));
+    }
+    v
 }
 
 /// One item of `views` from the answers to `0x1504` (name) and `0x1444` (pose) for `id`.
@@ -926,7 +1066,149 @@ mod tests {
                 "power_on.start.mode": "normal",
                 "power_on.start.pose": {"pan": -0.9, "tilt": 17.1, "zoom": 1.5},
                 "power_on.start.source": "own",
+                "power_on.settings.tracking.profile": null,
+                "power_on.settings.focus.mode": null,
+                "power_on.settings.focus.region": null,
+                "power_on.settings.exposure.mode": null,
+                "power_on.settings.exposure.region": null,
+                "power_on.settings.exposure.compensation": null,
+                "power_on.settings.image.white_balance.auto": null,
+                "power_on.settings.image.white_balance.temperature": null,
+                "power_on.settings.image.contrast": null,
+                "power_on.settings.image.saturation": null,
+                "power_on.settings.image.sharpness": null,
+                "power_on.settings.image.hue": null,
             })
+        );
+    }
+
+    fn settings(block: &str) -> Value {
+        serde_json::to_value(start_settings(&hex::decode(block).unwrap())).unwrap()
+    }
+
+    /// #89: the block written for the camera session of 2026-12-05 and read back; a USB
+    /// re-plug applied each of these values (measured 2026-12-05).
+    const MEASURED_T1: &str =
+        "fe010100000001000c3200100005d80e000000003c28462d00000000000000000000000000000000";
+
+    #[test]
+    fn the_measured_start_settings_decode() {
+        assert_eq!(
+            settings(MEASURED_T1),
+            json!({
+                "power_on.settings.tracking.profile": "sport",
+                "power_on.settings.focus.mode": "continuous",
+                "power_on.settings.focus.region": "global",
+                "power_on.settings.exposure.mode": "auto",
+                "power_on.settings.exposure.region": "global",
+                "power_on.settings.exposure.compensation": 12,
+                "power_on.settings.image.white_balance.auto": false,
+                "power_on.settings.image.white_balance.temperature": 3800,
+                "power_on.settings.image.contrast": 60,
+                "power_on.settings.image.saturation": 40,
+                "power_on.settings.image.sharpness": 70,
+                "power_on.settings.image.hue": 45,
+            })
+        );
+    }
+
+    /// The blocks of capture 08b, one group set at a time by the vendor app, and the camera's
+    /// handler skipping a value whose group byte does not call for it: the block of seq 165 still
+    /// holds the focus region (byte 3) and the exposure region and compensation (bytes 7, 8) of
+    /// the earlier steps, with focus and exposure not set (bytes 2, 6 = ff), so they read null.
+    #[test]
+    fn the_start_settings_of_capture_08b_decode_and_stale_bytes_read_null() {
+        let at = |block: &str, leaf: &str| settings(block)[leaf].clone();
+        // seq 140: the tracking profile standard
+        let b = "fe00ffffffffffff80ffffffffffffff00000000ffffffff00000000000000000000000000000000";
+        assert_eq!(
+            at(b, "power_on.settings.tracking.profile"),
+            json!("standard")
+        );
+        assert_eq!(at(b, "power_on.settings.focus.mode"), Value::Null);
+        // seq 149: continuous focus on the face
+        let b = "feff01010000ffff80ffffffffffffff00000000ffffffff00000000000000000000000000000000";
+        assert_eq!(at(b, "power_on.settings.focus.mode"), json!("continuous"));
+        assert_eq!(at(b, "power_on.settings.focus.region"), json!("face"));
+        assert_eq!(
+            at(b, "power_on.settings.exposure.compensation"),
+            Value::Null
+        );
+        // seq 157: automatic exposure on the face, compensation 12
+        let b = "feffff01000001010c32001000ffffff00000000ffffffff00000000000000000000000000000000";
+        assert_eq!(at(b, "power_on.settings.focus.region"), Value::Null);
+        assert_eq!(at(b, "power_on.settings.exposure.mode"), json!("auto"));
+        assert_eq!(at(b, "power_on.settings.exposure.region"), json!("face"));
+        assert_eq!(at(b, "power_on.settings.exposure.compensation"), json!(12));
+        assert_eq!(
+            at(b, "power_on.settings.image.white_balance.temperature"),
+            Value::Null
+        );
+        // seq 165: manual white balance 3800 K; bytes 3, 7 and 8 stale
+        let b = "feffff010000ff010c3200100005d80e00000000ffffffff00000000000000000000000000000000";
+        let v = settings(b);
+        assert_eq!(
+            v["power_on.settings.image.white_balance.auto"],
+            json!(false)
+        );
+        assert_eq!(
+            v["power_on.settings.image.white_balance.temperature"],
+            json!(3800)
+        );
+        for gated in [
+            "power_on.settings.focus.region",
+            "power_on.settings.exposure.region",
+            "power_on.settings.exposure.compensation",
+        ] {
+            assert_eq!(v[gated], Value::Null, "{gated}: its group is not set");
+        }
+        // seq 173, 181, 189, 197: contrast, saturation, sharpness, hue 60 in turn, the
+        // white balance temperature stale behind byte 13 = ff
+        for (i, b) in [
+            "feffff010000ff010c32001000ffd80e000000003cffffff00000000000000000000000000000000",
+            "feffff010000ff010c32001000ffd80e00000000ff3cffff00000000000000000000000000000000",
+            "feffff010000ff010c32001000ffd80e00000000ffff3cff00000000000000000000000000000000",
+            "feffff010000ff010c32001000ffd80e00000000ffffff3c00000000000000000000000000000000",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let v = settings(b);
+            for (j, leaf) in START_IMAGE.iter().enumerate() {
+                let want = if i == j { json!(60) } else { Value::Null };
+                assert_eq!(v[*leaf], want, "{leaf} in block {i}");
+            }
+            assert_eq!(
+                v["power_on.settings.image.white_balance.temperature"],
+                Value::Null
+            );
+        }
+    }
+
+    /// Block bytes the camera stores but no measurement named: the manual modes read with
+    /// their names (handler, read only), the automatic white balance as true, anything else
+    /// as raw:<n> (U-18), never as a neighbouring value.
+    #[test]
+    fn start_setting_bytes_without_a_measured_name() {
+        let mut b = [0xffu8; 40];
+        b[1] = 2; // the live sport byte is no block value
+        b[2] = 0;
+        b[6] = 0;
+        b[13] = 0;
+        b[20] = 101;
+        let v = start_settings(&b);
+        assert_eq!(v["power_on.settings.tracking.profile"], json!("raw:2"));
+        assert_eq!(v["power_on.settings.focus.mode"], json!("manual"));
+        assert_eq!(v["power_on.settings.focus.region"], Value::Null);
+        assert_eq!(v["power_on.settings.exposure.mode"], json!("manual"));
+        assert_eq!(v["power_on.settings.exposure.compensation"], Value::Null);
+        assert_eq!(v["power_on.settings.image.white_balance.auto"], json!(true));
+        assert_eq!(v["power_on.settings.image.contrast"], json!("raw:101"));
+        b[6] = 1;
+        b[8] = 0x80; // auto exposure with the compensation not set
+        assert_eq!(
+            start_settings(&b)["power_on.settings.exposure.compensation"],
+            json!("raw:128")
         );
     }
 
@@ -948,10 +1230,11 @@ mod tests {
             (0x00u8, "normal"),
             (0xfe, "unset"),
             (2, "close_up"),
+            // upper_body: applied at power-on (measured 2026-12-05)
+            (1, "upper_body"),
             // U-18: a byte the vendor app never showed has no name, also when Linux wrote it
-            // and it read back (static ff, upper_body 01, headless 03, group 09 in 0.13.2)
+            // and it read back (static ff, headless 03, group 09 in 0.13.2)
             (0xff, "raw:255"),
-            (1, "raw:1"),
             (3, "raw:3"),
             (9, "raw:9"),
             (7, "raw:7"),

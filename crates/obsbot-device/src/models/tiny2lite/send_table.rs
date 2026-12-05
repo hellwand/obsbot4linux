@@ -155,7 +155,12 @@ pub const ENTRIES: &[SendEntry] = &[
     framed(TRACKING, 0x2644, "measured 2026-11-25 (U-7)"),
     framed(TRACKING, 0x2684, "measured 2026-11-25 (U-7)"),
     framed(TRACKING, 0x3ec4, "capture 08"),
-    framed(TRACKING, 0x3e44, "capture 08"),
+    framed(
+        TRACKING,
+        0x3e44,
+        "capture 08, 08b; measured 2026-12-05 (#89: no reply; the start picture settings \
+         applied at power-on)",
+    ),
     framed(POWER, 0xa0c2, "capture 13"),
     framed(POWER, 0xa802, "capture 16"),
     // queries (reads, but frames the model writes)
@@ -182,7 +187,11 @@ pub const ENTRIES: &[SendEntry] = &[
     query(TRACKING, 0x2504, "capture 11"),
     query(TRACKING, 0x2484, "measured 2026-11-25 (U-6)"),
     query(TRACKING, 0x3884, "capture 08"),
-    query(TRACKING, 0x3e84, "capture 08"),
+    query(
+        TRACKING,
+        0x3e84,
+        "capture 08, 08b; measured 2026-12-05 (#89)",
+    ),
     query(TRACKING, 0x1344, "capture 11, 18"),
     query(TRACKING, 0x1504, "capture 11"),
     query(TRACKING, 0x1444, "capture 11"),

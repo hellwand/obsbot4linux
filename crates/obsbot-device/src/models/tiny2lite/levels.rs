@@ -354,7 +354,67 @@ pub const LEVELS: &[Row] = &[
     row(
         "power_on.start.mode",
         Level::Captured,
-        "capture 08 (normal, unset); close_up read: measured 2026-11-25 (U-18)",
+        "capture 08 (normal, unset); close_up read: measured 2026-11-25 (U-18); upper_body: measured 2026-12-05 (#89: applied at power-on)",
+    ),
+    row(
+        "power_on.settings.tracking.profile",
+        Level::Captured,
+        "capture 08b (standard); measured 2026-12-05 (#89: sport applied at power-on)",
+    ),
+    row(
+        "power_on.settings.focus.mode",
+        Level::Captured,
+        "capture 08b; measured 2026-12-05 (#89: continuous applied at power-on)",
+    ),
+    row(
+        "power_on.settings.focus.region",
+        Level::Captured,
+        "capture 08b (face); measured 2026-12-05 (#89: global applied at power-on)",
+    ),
+    row(
+        "power_on.settings.exposure.mode",
+        Level::Captured,
+        "capture 08b; measured 2026-12-05 (#89: auto read back; the gate of region and compensation)",
+    ),
+    row(
+        "power_on.settings.exposure.region",
+        Level::Captured,
+        "capture 08b (face); measured 2026-12-05 (#89: global applied at power-on)",
+    ),
+    row(
+        "power_on.settings.exposure.compensation",
+        Level::Captured,
+        "capture 08b; measured 2026-12-05 (#89: 12 applied at power-on)",
+    ),
+    row(
+        "power_on.settings.image.white_balance.auto",
+        Level::Captured,
+        "capture 08b; measured 2026-12-05 (#89: false applied at power-on)",
+    ),
+    row(
+        "power_on.settings.image.white_balance.temperature",
+        Level::Captured,
+        "capture 08b; measured 2026-12-05 (#89: 3800 applied at power-on)",
+    ),
+    row(
+        "power_on.settings.image.contrast",
+        Level::Captured,
+        "capture 08b; measured 2026-12-05 (#89: applied at power-on)",
+    ),
+    row(
+        "power_on.settings.image.saturation",
+        Level::Captured,
+        "capture 08b; measured 2026-12-05 (#89: applied at power-on)",
+    ),
+    row(
+        "power_on.settings.image.sharpness",
+        Level::Captured,
+        "capture 08b; measured 2026-12-05 (#89: applied at power-on)",
+    ),
+    row(
+        "power_on.settings.image.hue",
+        Level::Captured,
+        "capture 08b; measured 2026-12-05 (#89: applied at power-on)",
     ),
     row(
         "do:gimbal.move",

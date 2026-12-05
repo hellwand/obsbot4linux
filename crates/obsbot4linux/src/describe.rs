@@ -40,6 +40,9 @@ pub fn setting_core(s: &Setting) -> String {
     let mut out = wire(&s.kind);
     let mut parts: Vec<String> = Vec::new();
     match &s.kind {
+        SettingType::Bool if !s.readonly && !s.writable.is_empty() => {
+            out.push_str(&format!(" (writable: {})", s.writable.join("|")));
+        }
         SettingType::Enum => {
             let shown = if s.writable.is_empty() {
                 &s.values
@@ -104,7 +107,9 @@ pub fn setting_core(s: &Setting) -> String {
     if s.readonly {
         parts.push("read-only".into());
     }
-    if s.nullable {
+    if s.writable_null {
+        parts.push("nullable, null writable".into());
+    } else if s.nullable {
         parts.push("nullable".into());
     }
     if !s.readback {

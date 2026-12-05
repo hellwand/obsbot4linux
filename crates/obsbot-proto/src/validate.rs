@@ -36,7 +36,8 @@ impl Refusal {
 /// What a value is checked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fit {
-    /// A value a client writes: `writable[]`, bounds, step; never `null` or `raw:<n>`.
+    /// A value a client writes: `writable[]`, bounds, step; `null` only where `writable_null`;
+    /// never `raw:<n>`.
     Write,
     /// A value a state may show: `values[]`, bounds; `null` where `nullable`; `raw:<n>`.
     State,
@@ -317,7 +318,11 @@ fn check_number(
 /// without the path.
 pub fn check_value(s: &Setting, v: &Value, fit: Fit) -> Result<(), (ErrorCode, String)> {
     if v.is_null() {
-        return if fit == Fit::State && s.nullable {
+        let allowed = match fit {
+            Fit::State => s.nullable,
+            Fit::Write => s.writable_null,
+        };
+        return if allowed {
             Ok(())
         } else {
             Err((
@@ -331,13 +336,20 @@ pub fn check_value(s: &Setting, v: &Value, fit: Fit) -> Result<(), (ErrorCode, S
     }
     let invalid = |m: &str| Err((ErrorCode::Invalid, m.to_string()));
     match &s.kind {
-        SettingType::Bool => {
-            if v.is_boolean() {
-                Ok(())
-            } else {
-                invalid("expected true or false")
+        SettingType::Bool => match v.as_bool() {
+            Some(b) if fit == Fit::Write && !s.writable.is_empty() => {
+                if s.writable.iter().any(|w| *w == b.to_string()) {
+                    Ok(())
+                } else {
+                    Err((
+                        ErrorCode::OutOfRange,
+                        format!("{b} is not one of {}", s.writable.join("|")),
+                    ))
+                }
             }
-        }
+            Some(_) => Ok(()),
+            None => invalid("expected true or false"),
+        },
         SettingType::Enum => {
             let Some(text) = v.as_str() else {
                 return invalid("expected one of the names of this setting");
@@ -452,7 +464,15 @@ fn check_setting(
     if s.label.is_empty() {
         bad("has no label");
     }
+    if s.writable_null && (!s.nullable || s.readonly) {
+        bad("writable_null on a leaf that is not writable and nullable");
+    }
     match &s.kind {
+        SettingType::Bool => {
+            if s.writable.iter().any(|w| w != "true" && w != "false") {
+                bad("writable of a bool holds a value that is not true or false");
+            }
+        }
         SettingType::Enum => {
             if s.values.is_empty() {
                 bad("an enum without values");

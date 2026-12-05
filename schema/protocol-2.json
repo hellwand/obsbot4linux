@@ -819,11 +819,15 @@
           "type": "array"
         },
         "writable": {
-          "description": "enum: the values a `set` accepts. Present on every writable enum, absent on read-only.",
+          "description": "enum: the values a `set` accepts. Present on every writable enum, absent on read-only.\nbool: present only when a `set` accepts one of the two values alone (`\"true\"` or\n`\"false\"`).",
           "items": {
             "type": "string"
           },
           "type": "array"
+        },
+        "writable_null": {
+          "description": "A `set` accepts `null`: it clears the camera's setting, which then reads \"not set\"\n(`null`). Only on a writable, nullable leaf.",
+          "type": "boolean"
         }
       },
       "required": [

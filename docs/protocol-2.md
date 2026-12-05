@@ -170,8 +170,9 @@ connection.
 | `type`                                          | `bool`, `enum`, `number`, `range` `{min,max}`, `pose` `{pan,tilt,zoom}`, `point` `{x,y}`, `box` `{left,top,right,bottom}`, `string`, `list` |
 | `label`                                         | English, for CLI output                                                                                                                     |
 | `readonly`, `nullable`, `readback`, `no_effect` | always present; `readback: false` means the camera cannot report the value                                                                  |
+| `writable_null`                                 | `true`: a `set` may write `null`, which clears the setting ("not set"); only on a writable, nullable leaf; absent when false                |
 | `asleep`                                        | `accepted`, `ignored` or `unknown`; on every writable leaf                                                                                  |
-| `values`, `writable`                            | enum: every value a state may show, and the ones a `set` accepts (on every writable enum)                                                   |
+| `values`, `writable`                            | enum: every value a state may show, and the ones a `set` accepts (on every writable enum); bool: `writable` only where a `set` accepts one value alone (`"true"` or `"false"`) |
 | `min`, `max`, `step`, `precision`               | a number; for `range`, `pose`, `point`, `box` an object with one number per component                                                       |
 | `unit`                                          | `deg`, `deg/s`, `factor`, `us`, `K`, `percent`, `s`, `fraction`, `fps`; per component for a `pose`; absent for a raw camera value           |
 | `max_len`, `ascii`                              | string: length in characters; printable ASCII only                                                                                          |
@@ -197,6 +198,8 @@ connection.
 - A field the model does not have is absent. `null` means: the camera reports "not set" (only
   where `nullable`), the leaf was never read (it is in `unread`), or a `readback: false` leaf
   not written since the device last became available.
+- A `set` writes `null` only to a leaf with `writable_null`: it clears a setting the camera
+  stores, which then reads `null` ("not set").
 - `unread` lists the leaf paths never read since the device last became available, and those
   whose last read failed (they keep their last value). While the camera is asleep, the
   leaves of a group that is not read asleep and that the camera does not keep asleep (the
@@ -272,6 +275,13 @@ line here.
 | `power_on.start.source`                                                                  | enum         | –                          | where the initial state came from (read-only)                                                                                                                                                                      |
 | `power_on.start.pose`                                                                    | pose         | pan, tilt deg; zoom factor | initial pose (read-only)                                                                                                                                                                                           |
 | `power_on.start.mode`                                                                    | enum         | –                          | tracking mode of the initial state                                                                                                                                                                                 |
+| `power_on.settings.tracking.profile`                                                     | enum         | –                          | tracking profile applied at power-on; `null` not set (the live value stays)                                                                                                                                        |
+| `power_on.settings.focus.mode`, `power_on.settings.focus.region`                         | enum         | –                          | focus and focus region applied at power-on; `null` not set                                                                                                                                                         |
+| `power_on.settings.exposure.mode`, `power_on.settings.exposure.region`                   | enum         | –                          | exposure and metering applied at power-on; `null` not set                                                                                                                                                          |
+| `power_on.settings.exposure.compensation`                                                | number       | –                          | exposure compensation applied at power-on, as `exposure.compensation`; `null` not set                                                                                                                              |
+| `power_on.settings.image.white_balance.auto`                                             | bool         | –                          | white balance mode applied at power-on; `null` not set                                                                                                                                                             |
+| `power_on.settings.image.white_balance.temperature`                                      | number       | K                          | white balance temperature applied at power-on; `null` not set                                                                                                                                                      |
+| `power_on.settings.image.contrast`, `.saturation`, `.sharpness`, `.hue`                  | number       | –                          | picture values 0–100 applied at power-on; `null` not set                                                                                                                                                           |
 
 Paths of the test models only (fake mode): `beacon.color` (enum) and `beacon.pulse` (bool) of
 `fake-b`, a group no client knows.

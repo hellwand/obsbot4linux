@@ -447,6 +447,63 @@ fn state_values_may_be_null_where_nullable_and_raw_where_undecodable() {
     assert!(check_value(&mode.clone().nullable(), &Value::Null, Fit::State).is_ok());
 }
 
+/// A stored setting the camera can hold as "not set" (the Tiny 2 Lite's start picture settings,
+/// #89): `null` is a value a `set` writes to clear it, but only where the description says so.
+/// A leaf that only reads `null` (nullable) still refuses it in a `set`, so a client cannot
+/// clear what the camera has no way to clear.
+#[test]
+fn null_is_written_only_where_writable_null() {
+    let mode = Setting::enumeration("Mode", &["a", "b"]);
+    let read_null = mode.clone().nullable();
+    let (code, _) = check_value(&read_null, &Value::Null, Fit::Write).unwrap_err();
+    assert_eq!(
+        code,
+        ErrorCode::Invalid,
+        "nullable alone is not writable null"
+    );
+    let clearable = mode.clone().writable_null();
+    assert!(clearable.nullable, "writable null implies nullable");
+    assert!(check_value(&clearable, &Value::Null, Fit::Write).is_ok());
+    assert!(check_value(&clearable, &Value::Null, Fit::State).is_ok());
+    assert!(check_value(&clearable, &json!("a"), Fit::Write).is_ok());
+    // validate_set applies the same rule to a patch
+    let d = Description::default()
+        .setting(
+            "start.mode",
+            mode.clone()
+                .writable_null()
+                .asleep(Asleep::Unknown)
+                .settle_ms(3000),
+        )
+        .setting(
+            "start.region",
+            mode.nullable().asleep(Asleep::Unknown).settle_ms(3000),
+        );
+    assert_eq!(check_description(&d), Vec::<String>::new());
+    let state = State::new(true);
+    let patch = |p: Value| Patch(p.as_object().unwrap().clone());
+    assert!(validate_set(&d, &state, &patch(json!({"start.mode": null}))).is_ok());
+    assert_eq!(
+        validate_set(&d, &state, &patch(json!({"start.region": null})))
+            .unwrap_err()
+            .code,
+        ErrorCode::Invalid
+    );
+}
+
+/// A bool the camera stores but whose one value was never seen applied (#89: the automatic
+/// white balance at power-on) lists the value a `set` accepts; state values stay both.
+#[test]
+fn a_bool_with_writable_accepts_only_those_values() {
+    let wb = Setting::boolean("Automatic white balance").writable_only(&["false"]);
+    assert!(check_value(&wb, &json!(false), Fit::Write).is_ok());
+    let (code, why) = check_value(&wb, &json!(true), Fit::Write).unwrap_err();
+    assert_eq!(code, ErrorCode::OutOfRange, "{why}");
+    assert!(check_value(&wb, &json!(true), Fit::State).is_ok());
+    let plain = Setting::boolean("Mirror");
+    assert!(check_value(&plain, &json!(true), Fit::Write).is_ok());
+}
+
 #[test]
 fn check_description_finds_broken_descriptions() {
     let broken = Description::default()
@@ -465,6 +522,18 @@ fn check_description_finds_broken_descriptions() {
                 .asleep(Asleep::Unknown)
                 .settle_ms(3000),
         )
+        .setting(
+            "flag",
+            Setting::boolean("Flag")
+                .writable_only(&["yes"])
+                .asleep(Asleep::Unknown)
+                .settle_ms(3000),
+        )
+        .setting("shown", {
+            let mut s = Setting::boolean("Shown").readonly();
+            s.writable_null = true;
+            s
+        })
         .action(
             "factory_reset",
             Action::new("Reset", Asleep::Unknown).warning(Warning::Destructive),
@@ -478,6 +547,8 @@ fn check_description_finds_broken_descriptions() {
         "zone.area: a leaf that is also a group",
         "zone.area.pan: a writable leaf needs asleep",
         "mode: writable holds a value that values does not",
+        "flag: writable of a bool holds a value that is not true or false",
+        "shown: writable_null on a leaf that is not writable and nullable",
         "factory_reset: a destructive action needs the bool parameter confirm",
         "limits.zone.area: not a list setting",
     ] {

@@ -61,6 +61,18 @@ on_air
   apps: (none)
 power_on
   mode: static
+  settings.exposure.compensation: –
+  settings.exposure.mode: –
+  settings.exposure.region: –
+  settings.focus.mode: –
+  settings.focus.region: –
+  settings.image.contrast: –
+  settings.image.hue: –
+  settings.image.saturation: –
+  settings.image.sharpness: –
+  settings.image.white_balance.auto: –
+  settings.image.white_balance.temperature: –
+  settings.tracking.profile: –
   start.mode: normal
   start.pose: pan 0° tilt 0° zoom 1×
   start.source: own

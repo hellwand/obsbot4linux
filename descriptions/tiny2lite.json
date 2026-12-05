@@ -769,6 +769,224 @@
       ],
       "settle_ms": 3000
     },
+    "power_on.settings.exposure.compensation": {
+      "type": "number",
+      "label": "Exposure compensation at power-on",
+      "readonly": false,
+      "nullable": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "min": 0,
+      "max": 18,
+      "step": 1,
+      "precision": 1,
+      "requires": [
+        {
+          "path": "power_on.settings.exposure.mode",
+          "equals": "auto"
+        }
+      ],
+      "settle_ms": 3000
+    },
+    "power_on.settings.exposure.mode": {
+      "type": "enum",
+      "label": "Exposure at power-on",
+      "readonly": false,
+      "nullable": true,
+      "writable_null": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "values": [
+        "auto",
+        "manual"
+      ],
+      "writable": [
+        "auto"
+      ],
+      "settle_ms": 3000
+    },
+    "power_on.settings.exposure.region": {
+      "type": "enum",
+      "label": "Exposure metering at power-on",
+      "readonly": false,
+      "nullable": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "values": [
+        "face",
+        "global"
+      ],
+      "writable": [
+        "face",
+        "global"
+      ],
+      "requires": [
+        {
+          "path": "power_on.settings.exposure.mode",
+          "equals": "auto"
+        }
+      ],
+      "settle_ms": 3000
+    },
+    "power_on.settings.focus.mode": {
+      "type": "enum",
+      "label": "Focus at power-on",
+      "readonly": false,
+      "nullable": true,
+      "writable_null": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "values": [
+        "continuous",
+        "manual"
+      ],
+      "writable": [
+        "continuous"
+      ],
+      "settle_ms": 3000
+    },
+    "power_on.settings.focus.region": {
+      "type": "enum",
+      "label": "Focus region at power-on",
+      "readonly": false,
+      "nullable": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "values": [
+        "face",
+        "global"
+      ],
+      "writable": [
+        "face",
+        "global"
+      ],
+      "requires": [
+        {
+          "path": "power_on.settings.focus.mode",
+          "equals": "continuous"
+        }
+      ],
+      "settle_ms": 3000
+    },
+    "power_on.settings.image.contrast": {
+      "type": "number",
+      "label": "Contrast at power-on",
+      "readonly": false,
+      "nullable": true,
+      "writable_null": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "precision": 1,
+      "settle_ms": 3000
+    },
+    "power_on.settings.image.hue": {
+      "type": "number",
+      "label": "Hue at power-on",
+      "readonly": false,
+      "nullable": true,
+      "writable_null": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "precision": 1,
+      "settle_ms": 3000
+    },
+    "power_on.settings.image.saturation": {
+      "type": "number",
+      "label": "Saturation at power-on",
+      "readonly": false,
+      "nullable": true,
+      "writable_null": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "precision": 1,
+      "settle_ms": 3000
+    },
+    "power_on.settings.image.sharpness": {
+      "type": "number",
+      "label": "Sharpness at power-on",
+      "readonly": false,
+      "nullable": true,
+      "writable_null": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "precision": 1,
+      "settle_ms": 3000
+    },
+    "power_on.settings.image.white_balance.auto": {
+      "type": "bool",
+      "label": "Automatic white balance at power-on",
+      "readonly": false,
+      "nullable": true,
+      "writable_null": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "writable": [
+        "false"
+      ],
+      "settle_ms": 3000
+    },
+    "power_on.settings.image.white_balance.temperature": {
+      "type": "number",
+      "label": "White balance temperature at power-on",
+      "readonly": false,
+      "nullable": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "min": 2000,
+      "max": 10000,
+      "step": 100,
+      "unit": "K",
+      "precision": 1,
+      "requires": [
+        {
+          "path": "power_on.settings.image.white_balance.auto",
+          "equals": false
+        }
+      ],
+      "settle_ms": 3000
+    },
+    "power_on.settings.tracking.profile": {
+      "type": "enum",
+      "label": "Tracking profile at power-on",
+      "readonly": false,
+      "nullable": true,
+      "writable_null": true,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "values": [
+        "standard",
+        "sport"
+      ],
+      "writable": [
+        "standard",
+        "sport"
+      ],
+      "settle_ms": 3000
+    },
     "power_on.start.mode": {
       "type": "enum",
       "label": "Initial tracking mode",
@@ -779,11 +997,13 @@
       "no_effect": false,
       "values": [
         "normal",
+        "upper_body",
         "close_up",
         "unset"
       ],
       "writable": [
         "normal",
+        "upper_body",
         "unset"
       ],
       "settle_ms": 3000

@@ -606,8 +606,14 @@ const ROWS: &[Row] = &[
         Apply(&[("power_on.start.mode", "\"normal\"")]),
     ),
     row(
-        "startup set --ai static|upper_body|headless|group (PX-U-18)",
+        "startup set --ai upper_body (applied at power-on, measured 2026-12-05, #89)",
         &["set", "power_on.start.mode=upper_body"],
+        0,
+        Apply(&[("power_on.start.mode", "\"upper_body\"")]),
+    ),
+    row(
+        "startup set --ai static|headless|group (PX-U-18)",
+        &["set", "power_on.start.mode=headless"],
         2,
         Nothing,
     ),
@@ -617,7 +623,7 @@ const ROWS: &[Row] = &[
         0,
         Apply(&[("power_on.start.mode", "\"unset\"")]),
     ),
-    // its settings part is PX-U-19
+    // with its picture settings as power_on.settings.* (#89, PX-U-19 reversed)
     row("startup show", &["get", "power_on"], 0, Nothing),
     row(
         "startup go",

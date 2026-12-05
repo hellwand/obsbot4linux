@@ -7,8 +7,8 @@
 #                          [--observe state|<video node>] [--results <file>]
 #
 # The rows come from `obsbot4linux describe --json`: every writable enum value, both values of
-# each bool, the minimum and the maximum of each number (one row each) and the full span of
-# each range (one row: `min.min,max.max`). A setting row passes when the state shows the
+# each bool (or the writable one), the minimum and the maximum of each number (one row each),
+# the full span of each range (one row: `min.min,max.max`) and `null` where `writable_null`. A setting row passes when the state shows the
 # written value within 70 s; the value is then restored, after every row, and the restore must
 # show too. The row says how it was seen: `reply` (the state the reply published already shows
 # it, the same rev) or `later` (a later state), with the lag from the reply. The last column
@@ -245,6 +245,7 @@ text() {
                (if has("pan") then "\(.pan | num),\(.tilt | num),\(.zoom | num)"
                 else "\(.min | num),\(.max | num)" end)
            elif type == "boolean" then (if . then "on" else "off" end)
+           elif . == null then "null"
            else num | tostring end' <<<"$1"
 }
 
@@ -407,11 +408,12 @@ fi
 # The setting rows of one leaf: the values to write, in order.
 values_of() {
 	jq -c --arg p "$1" --argjson snap "$(leaf "$SNAP" "$1")" '.settings[$p] as $s |
-        if $s.type == "bool" then (if $snap == true then [false, true] else [true, false] end)
+        (if $s.type == "bool" and ($s.writable // [] | length) > 0 then $s.writable | map(. == "true")
+        elif $s.type == "bool" then (if $snap == true then [false, true] else [true, false] end)
         elif $s.type == "enum" then $s.writable
         elif $s.type == "number" then [$s.min, $s.max] | map(select(. != null))
         elif $s.type == "range" then [{min: $s.min.min, max: $s.max.max}]
-        else [] end | .[]' <<<"$DESC"
+        else [] end) + (if $s.writable_null then [null] else [] end) | .[]' <<<"$DESC"
 }
 
 precision_of() {
@@ -434,7 +436,11 @@ readback_of() { jq -r --arg p "$1" '.settings[$p].readback' <<<"$DESC"; }
 restore_row() {
 	local path=$1 snap reply why
 	snap=$(leaf "$SNAP" "$path")
-	[ "$snap" = null ] && return 0
+	# null is written back only where the description says a set may write it (a stored
+	# setting the camera holds as "not set"); elsewhere it is no value to write
+	if [ "$snap" = null ] && ! jq -e --arg p "$path" '.settings[$p].writable_null == true' <<<"$DESC" >/dev/null; then
+		return 0
+	fi
 	if why=$(not_written_back "$path"); then
 		[ -n "${AUTO_NOTED[$path]:-}" ] || echo "  not written back: $path $snap (the automatic control's value; $why)"
 		AUTO_NOTED[$path]=1

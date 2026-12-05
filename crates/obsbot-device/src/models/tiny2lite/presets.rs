@@ -303,8 +303,17 @@ const STARTUP_BLOCK: usize = 40;
 /// The block read back with `0x3e84`, written again with only byte 0 changed. None when the
 /// answer is not a whole block.
 pub fn startup_with_ai(read: &[u8], ai: u8, seq: u16) -> Option<[u8; FRAME_SIZE]> {
+    startup_patched(read, &[(0, ai)], seq)
+}
+
+/// The block read back with `0x3e84`, written again with `0x3e44` with only the bytes of
+/// `patch` (offset, byte) changed: every other byte stays as the camera reported it. None
+/// when the answer is not a whole block or an offset lies outside it.
+pub fn startup_patched(read: &[u8], patch: &[(usize, u8)], seq: u16) -> Option<[u8; FRAME_SIZE]> {
     let mut data: [u8; STARTUP_BLOCK] = read.get(..STARTUP_BLOCK)?.try_into().ok()?;
-    data[0] = ai;
+    for (at, byte) in patch {
+        *data.get_mut(*at)? = *byte;
+    }
     Some(frame(RECEIVER, 0x3e44, &data, seq))
 }
 

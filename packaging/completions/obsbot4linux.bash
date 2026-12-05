@@ -29,7 +29,17 @@ _obsbot4linux_values() {
         'image.white_balance.auto') REPLY='false off on true' ;;
         'led.blink') REPLY='false off on true' ;;
         'power_on.mode') REPLY='close_up group hand headless lower_body normal static upper_body' ;;
-        'power_on.start.mode') REPLY='normal unset' ;;
+        'power_on.settings.exposure.mode') REPLY='auto null' ;;
+        'power_on.settings.exposure.region') REPLY='face global' ;;
+        'power_on.settings.focus.mode') REPLY='continuous null' ;;
+        'power_on.settings.focus.region') REPLY='face global' ;;
+        'power_on.settings.image.contrast') REPLY='null' ;;
+        'power_on.settings.image.hue') REPLY='null' ;;
+        'power_on.settings.image.saturation') REPLY='null' ;;
+        'power_on.settings.image.sharpness') REPLY='null' ;;
+        'power_on.settings.image.white_balance.auto') REPLY='false null off' ;;
+        'power_on.settings.tracking.profile') REPLY='null sport standard' ;;
+        'power_on.start.mode') REPLY='normal unset upper_body' ;;
         'preset.save mode') REPLY='close_up group headless lower_body normal static upper_body' ;;
         'preset.set_mode mode') REPLY='close_up group headless keep lower_body normal static upper_body' ;;
         'sleep.auto.enabled') REPLY='false off on true' ;;
@@ -78,12 +88,19 @@ _obsbot4linux_get_paths='
     hand.return_after hand.side image image.brightness image.contrast image.frame_rate image.hue
     image.mirror image.saturation image.sharpness image.white_balance image.white_balance.auto
     image.white_balance.temperature led led.blink led.brightness on_air on_air.active
-    on_air.apps pending power_on power_on.mode power_on.start power_on.start.mode
-    power_on.start.pose power_on.start.source presets sleep sleep.auto sleep.auto.enabled
-    sleep.auto.seconds sleep.background sleep.background_mirror sleep.wake_zoom tracking
-    tracking.mode tracking.profile tracking.speed tracking.target tracking.target.box
-    tracking.target.detected unread views zone zone.area zone.area.pan zone.area.tilt
-    zone.enabled zone.follow zone.return zoom zoom.factor zoom.field_of_view
+    on_air.apps pending power_on power_on.mode power_on.settings power_on.settings.exposure
+    power_on.settings.exposure.compensation power_on.settings.exposure.mode
+    power_on.settings.exposure.region power_on.settings.focus power_on.settings.focus.mode
+    power_on.settings.focus.region power_on.settings.image power_on.settings.image.contrast
+    power_on.settings.image.hue power_on.settings.image.saturation
+    power_on.settings.image.sharpness power_on.settings.image.white_balance
+    power_on.settings.image.white_balance.auto power_on.settings.image.white_balance.temperature
+    power_on.settings.tracking power_on.settings.tracking.profile power_on.start
+    power_on.start.mode power_on.start.pose power_on.start.source presets sleep sleep.auto
+    sleep.auto.enabled sleep.auto.seconds sleep.background sleep.background_mirror
+    sleep.wake_zoom tracking tracking.mode tracking.profile tracking.speed tracking.target
+    tracking.target.box tracking.target.detected unread views zone zone.area zone.area.pan
+    zone.area.tilt zone.enabled zone.follow zone.return zoom zoom.factor zoom.field_of_view
 '
 
 _obsbot4linux_describe_names='
@@ -98,13 +115,19 @@ _obsbot4linux_describe_names='
     image.brightness image.contrast image.frame_rate image.hue image.mirror image.saturation
     image.sharpness image.white_balance.auto image.white_balance.temperature led.blink
     led.brightness on_air.active on_air.apps power_on.go power_on.mode power_on.set_pose
-    power_on.start.mode power_on.start.pose power_on.start.source power_on.use_current
-    power_on.use_preset preset.delete preset.recall preset.rename preset.save preset.set_mode
-    presets sleep sleep.auto.enabled sleep.auto.seconds sleep.background sleep.background_mirror
-    sleep.wake_zoom tracking.mode tracking.profile tracking.speed tracking.target.box
-    tracking.target.detected view.delete view.go view.rename view.save views wake zone.area.pan
-    zone.area.tilt zone.enabled zone.follow zone.go_return zone.return zone.return_here
-    zoom.factor zoom.field_of_view zoom.move zoom.stop
+    power_on.settings.exposure.compensation power_on.settings.exposure.mode
+    power_on.settings.exposure.region power_on.settings.focus.mode
+    power_on.settings.focus.region power_on.settings.image.contrast power_on.settings.image.hue
+    power_on.settings.image.saturation power_on.settings.image.sharpness
+    power_on.settings.image.white_balance.auto power_on.settings.image.white_balance.temperature
+    power_on.settings.tracking.profile power_on.start.mode power_on.start.pose
+    power_on.start.source power_on.use_current power_on.use_preset preset.delete preset.recall
+    preset.rename preset.save preset.set_mode presets sleep sleep.auto.enabled
+    sleep.auto.seconds sleep.background sleep.background_mirror sleep.wake_zoom tracking.mode
+    tracking.profile tracking.speed tracking.target.box tracking.target.detected view.delete
+    view.go view.rename view.save views wake zone.area.pan zone.area.tilt zone.enabled
+    zone.follow zone.go_return zone.return zone.return_here zoom.factor zoom.field_of_view
+    zoom.move zoom.stop
 '
 
 _obsbot4linux_set_paths='
@@ -117,6 +140,12 @@ _obsbot4linux_set_paths='
     hand.return_after= hand.side= image.brightness= image.contrast= image.hue= image.mirror=
     image.saturation= image.sharpness= image.white_balance.auto=
     image.white_balance.temperature= led.blink= led.brightness= power_on.mode=
+    power_on.settings.exposure.compensation= power_on.settings.exposure.mode=
+    power_on.settings.exposure.region= power_on.settings.focus.mode=
+    power_on.settings.focus.region= power_on.settings.image.contrast=
+    power_on.settings.image.hue= power_on.settings.image.saturation=
+    power_on.settings.image.sharpness= power_on.settings.image.white_balance.auto=
+    power_on.settings.image.white_balance.temperature= power_on.settings.tracking.profile=
     power_on.start.mode= sleep.auto.enabled= sleep.auto.seconds= sleep.background=
     sleep.background_mirror= sleep.wake_zoom= tracking.mode= tracking.profile= tracking.speed=
     zone.area.pan= zone.area.tilt= zone.enabled= zone.follow= zoom.factor= zoom.field_of_view=

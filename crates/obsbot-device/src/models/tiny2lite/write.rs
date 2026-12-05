@@ -105,6 +105,68 @@ fn stored_area_max(link: &mut Link, leaf: &str, ctx: &Ctx) -> Result<f64> {
         .ok_or_else(|| CameraError::NoAnswer(format!("query {command:#06x}: no stored area bound")))
 }
 
+/// The bytes of the initial-state block that a start picture setting (#89) writes: (offset,
+/// byte) pairs, only that leaf's own bytes. `null` writes the group's "not set": `ff`, and
+/// for the exposure group `ff` at byte 6 and `80` at byte 8 (capture 08). The tracking profile
+/// has the block's own encoding (sport is 1 there, 2 live), never the live encoder's.
+pub fn start_setting(leaf: &str, v: &Value) -> Result<Vec<(usize, u8)>> {
+    use decode::start::*;
+    let enum_or_unset = |table: &[(&str, u8)], at: usize| -> Result<Vec<(usize, u8)>> {
+        if v.is_null() {
+            return Ok(vec![(at, UNSET)]);
+        }
+        Ok(vec![(at, byte(table, leaf, v)?)])
+    };
+    let small = |max: u8| -> Result<u8> {
+        u8::try_from(int(leaf, v)?)
+            .ok()
+            .filter(|n| *n <= max)
+            .ok_or_else(|| wrong(leaf, v))
+    };
+    match leaf {
+        "power_on.settings.tracking.profile" => enum_or_unset(&decode::START_PROFILE, PROFILE),
+        "power_on.settings.focus.mode" => enum_or_unset(&decode::START_FOCUS, FOCUS),
+        "power_on.settings.focus.region" => {
+            Ok(vec![(FOCUS_REGION, byte(&decode::REGION, leaf, v)?)])
+        }
+        "power_on.settings.exposure.mode" => {
+            if v.is_null() {
+                Ok(vec![(EXPOSURE, UNSET), (COMPENSATION, UNSET_COMPENSATION)])
+            } else {
+                Ok(vec![(EXPOSURE, byte(&decode::START_EXPOSURE, leaf, v)?)])
+            }
+        }
+        "power_on.settings.exposure.region" => {
+            Ok(vec![(EXPOSURE_REGION, byte(&decode::REGION, leaf, v)?)])
+        }
+        "power_on.settings.exposure.compensation" => {
+            Ok(vec![(COMPENSATION, small(COMPENSATION_MAX)?)])
+        }
+        "power_on.settings.image.white_balance.auto" => match v {
+            Value::Null => Ok(vec![(WHITE_BALANCE, UNSET)]),
+            Value::Bool(false) => Ok(vec![(WHITE_BALANCE, WB_MANUAL)]),
+            _ => Err(wrong(leaf, v)),
+        },
+        "power_on.settings.image.white_balance.temperature" => {
+            let k = u16::try_from(int(leaf, v)?).map_err(|_| wrong(leaf, v))?;
+            let [lo, hi] = k.to_le_bytes();
+            Ok(vec![(TEMPERATURE, lo), (TEMPERATURE + 1, hi)])
+        }
+        _ => {
+            let i = decode::START_IMAGE
+                .iter()
+                .position(|l| *l == leaf)
+                .ok_or_else(|| wrong(leaf, v))?;
+            let b = if v.is_null() {
+                UNSET
+            } else {
+                small(IMAGE_MAX)?
+            };
+            Ok(vec![(IMAGE + i, b)])
+        }
+    }
+}
+
 /// Writes `leaf` = `value`: the frames of its ledger row, in that order.
 pub fn apply(
     link: &mut Link,
@@ -369,6 +431,17 @@ pub fn apply(
             let b = byte(&decode::START_MODE, leaf, v)?;
             let block = link.query(FRAMED, TRACKING, 0x3e84, ctx)?;
             let f = presets::startup_with_ai(&block, b, link.seq()).ok_or_else(|| {
+                CameraError::NoAnswer("query 0x3e84: the initial-state block is short".into())
+            })?;
+            link.send(FRAMED, &f, ctx)
+        }
+        l if l.starts_with("power_on.settings.") => {
+            // the block read by 0x3e84, written back by 0x3e44 with only this leaf's bytes
+            // changed; the camera sends no reply to it (measured 2026-12-05), its readback is
+            // the next 0x3e84
+            let patch = start_setting(leaf, v)?;
+            let block = link.query(FRAMED, TRACKING, 0x3e84, ctx)?;
+            let f = presets::startup_patched(&block, &patch, link.seq()).ok_or_else(|| {
                 CameraError::NoAnswer("query 0x3e84: the initial-state block is short".into())
             })?;
             link.send(FRAMED, &f, ctx)

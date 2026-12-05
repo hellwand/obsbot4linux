@@ -264,6 +264,22 @@ fn fake_a_passes_every_row_and_is_left_as_it_was() {
         row(&rows, "setting", "led.blink", "true").result,
         "pass (confirmed)"
     );
+    // #89: a stored start setting is cleared with null (its own row), and a bool that lists
+    // its writable value gets no row for the other one (never seen applied at power-on)
+    for (path, value) in [
+        ("power_on.settings.tracking.profile", "null"),
+        ("power_on.settings.image.contrast", "null"),
+        ("power_on.settings.image.white_balance.auto", "false"),
+        ("power_on.settings.image.white_balance.auto", "null"),
+    ] {
+        assert_eq!(row(&rows, "setting", path, value).result, "pass", "{path}");
+    }
+    assert!(
+        !rows.iter().any(|r| r.kind == "setting"
+            && r.path == "power_on.settings.image.white_balance.auto"
+            && r.value == "true"),
+        "{rows:#?}"
+    );
     // the restart rows (spec 9.4: only with --destructive, last)
     let restart = row(&rows, "setting", "audio.enabled", "false");
     assert_eq!(
@@ -631,6 +647,47 @@ fn a_value_that_cannot_be_written_back_is_left_alone() {
         .collect();
     assert!(written.is_empty(), "{written:?}");
     assert_eq!(d.state(A)["power_on"]["start"]["mode"], "close_up");
+}
+
+/// #89: a start picture setting the owner stored is put back after its rows, and one the
+/// owner left unset is cleared again with null (the camera would otherwise apply the script's
+/// last value at every power-on). The gated region reads null again once its group is unset.
+#[test]
+fn start_settings_end_as_the_owner_left_them() {
+    let d = Daemon::start("ss");
+    d.bus
+        .store(A, "power_on.settings.image.contrast", serde_json::json!(60))
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    while d.state(A)["power_on"]["settings"]["image"]["contrast"] != 60 {
+        assert!(
+            Instant::now() < until,
+            "the daemon does not show the stored contrast"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+    let (out, rows) = d.check("ss", &["--device", "fake-a", "--assume-pass"]);
+    assert_eq!(out.status.code(), Some(0), "{}", report(&out));
+    assert_eq!(
+        row(&rows, "setting", "power_on.settings.image.contrast", "null").result,
+        "pass"
+    );
+    let st = d.state(A);
+    let settings = &st["power_on"]["settings"];
+    assert_eq!(settings["image"]["contrast"], 60, "{settings}");
+    for (group, leaf) in [
+        ("image", "hue"),
+        ("tracking", "profile"),
+        ("focus", "mode"),
+        ("focus", "region"),
+        ("exposure", "compensation"),
+    ] {
+        assert_eq!(
+            settings[group][leaf],
+            Value::Null,
+            "{group}.{leaf}: {settings}"
+        );
+    }
 }
 
 /// Under automatic exposure the Tiny 2 Lite read a gain of 71, above the 64 a write may set

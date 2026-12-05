@@ -303,11 +303,23 @@ impl Camera for FakeCamera {
             }
         }
         let asleep = d.asleep;
+        // a nullable leaf whose `requires` the stored values do not meet reads null, as the
+        // Tiny 2 Lite's start picture settings do when their group is not set (#89)
+        let unmet = |leaf: &str| {
+            self.shape.description.settings.get(leaf).is_some_and(|s| {
+                s.nullable
+                    && s.requires
+                        .iter()
+                        .any(|r| !d.values.get(&r.path).is_some_and(|v| same(v, &r.equals)))
+            })
+        };
         Ok(g.leaves
             .iter()
             .map(|leaf| {
                 let value = if leaf == "asleep" {
                     json!(asleep)
+                } else if unmet(leaf) {
+                    Value::Null
                 } else {
                     d.values.get(leaf).cloned().unwrap_or(Value::Null)
                 };

@@ -201,6 +201,18 @@ pub fn groups() -> Vec<Group> {
                 "power_on.start.source",
                 "power_on.start.pose",
                 "power_on.start.mode",
+                "power_on.settings.tracking.profile",
+                "power_on.settings.focus.mode",
+                "power_on.settings.focus.region",
+                "power_on.settings.exposure.mode",
+                "power_on.settings.exposure.region",
+                "power_on.settings.exposure.compensation",
+                "power_on.settings.image.white_balance.auto",
+                "power_on.settings.image.white_balance.temperature",
+                "power_on.settings.image.contrast",
+                "power_on.settings.image.saturation",
+                "power_on.settings.image.sharpness",
+                "power_on.settings.image.hue",
             ],
         ),
         group("views", Tier::Minute, false, &["views"]),
@@ -262,15 +274,18 @@ pub fn touched(plan: &[Group], target: Target<'_>) -> Vec<String> {
 /// The leaves that go first in a patch (8.8), in this order: `exposure.anti_flicker` before
 /// `exposure.mode` (CAM-13, measured 2026-11-25: written right after `exposure.mode=manual`, an
 /// anti-flicker change is lost; written before it, both read back), the `requires` paths of the
-/// description (`exposure.mode`, `image.white_balance.auto`, `focus.mode`), `exposure.mode`
-/// also before `exposure.gain`, `tracking.mode` before `framing.*`, and `sleep.auto.seconds`
-/// before `sleep.auto.enabled`, so that switching auto-sleep on in the same patch uses the new
-/// time.
-pub const FIRST: [&str; 6] = [
+/// description (`exposure.mode`, `image.white_balance.auto`, `focus.mode` and their
+/// `power_on.settings.*` counterparts), `exposure.mode` also before `exposure.gain`,
+/// `tracking.mode` before `framing.*`, and `sleep.auto.seconds` before `sleep.auto.enabled`, so
+/// that switching auto-sleep on in the same patch uses the new time.
+pub const FIRST: [&str; 9] = [
     "exposure.anti_flicker",
     "exposure.mode",
     "image.white_balance.auto",
     "focus.mode",
+    "power_on.settings.exposure.mode",
+    "power_on.settings.image.white_balance.auto",
+    "power_on.settings.focus.mode",
     "tracking.mode",
     "sleep.auto.seconds",
 ];
@@ -318,7 +333,7 @@ mod tests {
         for (path, s) in &d.settings {
             assert_eq!(seen.contains_key(path), s.readback, "{path}");
         }
-        assert_eq!(seen.len(), 70);
+        assert_eq!(seen.len(), 82);
     }
 
     #[test]

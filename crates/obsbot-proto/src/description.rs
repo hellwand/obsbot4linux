@@ -221,6 +221,10 @@ pub struct Setting {
     pub readonly: bool,
     #[serde(default)]
     pub nullable: bool,
+    /// A `set` accepts `null`: it clears the camera's setting, which then reads "not set"
+    /// (`null`). Only on a writable, nullable leaf.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub writable_null: bool,
     /// `false`: the camera accepts the setting but cannot report it.
     #[serde(default = "yes")]
     pub readback: bool,
@@ -233,6 +237,8 @@ pub struct Setting {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<String>,
     /// enum: the values a `set` accepts. Present on every writable enum, absent on read-only.
+    /// bool: present only when a `set` accepts one of the two values alone (`"true"` or
+    /// `"false"`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub writable: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -313,6 +319,7 @@ impl Setting {
             label: label.to_string(),
             readonly: false,
             nullable: false,
+            writable_null: false,
             readback: true,
             asleep: None,
             no_effect: false,
@@ -434,7 +441,7 @@ impl Setting {
         self
     }
 
-    /// Narrows the writable values of an enum.
+    /// Narrows the writable values of an enum, or of a bool (`"true"`, `"false"`).
     pub fn writable_only(mut self, values: &[&str]) -> Setting {
         self.writable = values.iter().map(|v| v.to_string()).collect();
         self
@@ -444,6 +451,7 @@ impl Setting {
     pub fn readonly(mut self) -> Setting {
         self.readonly = true;
         self.writable.clear();
+        self.writable_null = false;
         self.asleep = None;
         self.settle_ms = None;
         self
@@ -451,6 +459,13 @@ impl Setting {
 
     pub fn nullable(mut self) -> Setting {
         self.nullable = true;
+        self
+    }
+
+    /// Nullable, and a `set` may write `null` to clear the camera's setting.
+    pub fn writable_null(mut self) -> Setting {
+        self.nullable = true;
+        self.writable_null = true;
         self
     }
 

@@ -45,17 +45,31 @@ pub struct Words {
     /// Action → its parameters with `=` (not `keep`, which the command line sends itself).
     pub params: BTreeMap<String, Vec<String>>,
     /// `<path>` or `<action> <param>` → the words after `=` (enum writable values; bool
-    /// `on off true false`).
+    /// `on off true false`, or only the writable one with its alias; `null` where writable).
     pub values: BTreeMap<String, Vec<String>>,
     pub topics: Vec<String>,
 }
 
 fn value_words(s: &Setting) -> Vec<String> {
-    match s.kind {
+    let mut words = match s.kind {
+        SettingType::Bool if !s.writable.is_empty() => s
+            .writable
+            .iter()
+            .flat_map(|v| {
+                [
+                    if v == "true" { "on" } else { "off" }.to_string(),
+                    v.clone(),
+                ]
+            })
+            .collect(),
         SettingType::Bool => ["on", "off", "true", "false"].map(String::from).to_vec(),
         SettingType::Enum => s.writable.clone(),
         _ => Vec::new(),
+    };
+    if s.writable_null {
+        words.push("null".into());
     }
+    words
 }
 
 fn sorted(set: BTreeSet<String>) -> Vec<String> {

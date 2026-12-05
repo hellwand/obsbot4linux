@@ -36,10 +36,14 @@ fn number_of(path: &str, text: &str) -> Result<Value, CliError> {
 /// - number: a decimal number (`1.5`, `-20`);
 /// - range, pose, point, box: the components in their order, comma-separated
 ///   (`min,max`; `pan,tilt,zoom`; `x,y`; `left,top,right,bottom`);
-/// - string: the text as given, empty included.
+/// - string: the text as given, empty included;
+/// - `null` on a setting whose description says `writable_null`: clears the camera's setting.
 ///
 /// A list cannot be written, and a type this command line does not know cannot be parsed.
 pub fn parse_value(path: &str, setting: &Setting, text: &str) -> Result<Value, CliError> {
+    if setting.writable_null && text == "null" {
+        return Ok(Value::Null);
+    }
     match &setting.kind {
         SettingType::Bool => match text {
             "on" | "true" => Ok(Value::Bool(true)),
@@ -152,6 +156,23 @@ mod tests {
         );
         usage(&s, "On");
         usage(&s, "1");
+    }
+
+    /// `null` clears a stored setting (#89), but only where the description lets a set write
+    /// it; elsewhere the text is parsed as any other (a number refuses it, an enum sends it as
+    /// typed and the daemon answers it).
+    #[test]
+    fn null_is_null_only_where_writable_null() {
+        let n = Setting::number("Contrast at power-on", 0.0, 100.0).writable_null();
+        assert_eq!(ok(&n, "null"), Value::Null);
+        assert_eq!(ok(&n, "60"), json!(60));
+        let e = Setting::enumeration("Profile", &["standard"]).writable_null();
+        assert_eq!(ok(&e, "null"), Value::Null);
+        let b = Setting::boolean("Auto").writable_null();
+        assert_eq!(ok(&b, "null"), Value::Null);
+        usage(&Setting::number("Contrast", 0.0, 100.0), "null");
+        let read_null = Setting::enumeration("Region", &["face"]).nullable();
+        assert_eq!(ok(&read_null, "null"), json!("null"));
     }
 
     #[test]
