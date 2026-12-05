@@ -3,7 +3,9 @@
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "timezone": "Europe/Berlin",
   "schedule": ["* 0-5 * * 1"],
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "automerge": false,
   "enabledManagers": ["cargo", "github-actions", "custom.regex"],
   "lockFileMaintenance": {
