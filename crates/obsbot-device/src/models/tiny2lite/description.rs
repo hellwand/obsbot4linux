@@ -402,6 +402,19 @@ pub fn description() -> Description {
             "audio.enabled",
             w(Setting::boolean("Microphone")).warning(Warning::Restart),
         )
+        // the string of the video control interface (#90): Linux shows its first 11 characters
+        // in the V4L2 card name `OBSBOT Tiny 2 Lite: <name>` (measured 2026-12-05); writing it
+        // always restarts the camera, also with the name it has
+        .setting(
+            "usb.name",
+            w(Setting::string(
+                "USB name",
+                super::commands::USB_NAME_MAX as u32,
+                true,
+            ))
+            .default_value(json!(super::commands::USB_NAME_DEFAULT))
+            .warning(Warning::Restart),
+        )
         .setting(
             "audio.volume",
             w(Setting::number("Microphone volume", 0.0, 100.0)
@@ -841,7 +854,7 @@ mod tests {
     /// `available`, `pending` and `unread`) and every action of 4.4, and nothing else.
     #[test]
     fn it_has_exactly_the_paths_and_actions_of_the_spec() {
-        const LEAVES: [&str; 84] = [
+        const LEAVES: [&str; 85] = [
             "asleep",
             "audio.auto_gain",
             "audio.enabled",
@@ -918,6 +931,7 @@ mod tests {
             "tracking.speed",
             "tracking.target.box",
             "tracking.target.detected",
+            "usb.name",
             "views",
             "zone.area.pan",
             "zone.area.tilt",

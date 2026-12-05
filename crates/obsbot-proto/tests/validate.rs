@@ -59,6 +59,14 @@ fn desc() -> Description {
         )
         .setting("gimbal.invert", w(Setting::boolean("Invert")))
         .setting(
+            "usb.name",
+            w(Setting::string("USB name", 31, true)).warning(Warning::Restart),
+        )
+        .setting(
+            "audio.enabled",
+            w(Setting::boolean("Audio")).warning(Warning::Restart),
+        )
+        .setting(
             "presets",
             Setting::list(
                 "Presets",
@@ -294,6 +302,42 @@ fn a_refusal_names_the_path_at_fault() {
     assert_eq!(r.code, ErrorCode::OutOfRange);
     assert_eq!(r.path.as_deref(), Some("zoom.factor"));
     assert!(r.message.contains("zoom.factor"), "{}", r.message);
+}
+
+/// 5.6 "Restart" (#90): the camera goes away right after a leaf that restarts it, so a leaf
+/// written with it would reach a camera that is rebooting, or not at all. Such a leaf is set
+/// alone; with any other leaf the whole patch is refused before anything is sent.
+#[test]
+fn a_leaf_that_restarts_the_camera_is_set_alone() {
+    assert_eq!(code_of_set(&awake(), json!({"usb.name": "Desk Cam"})), None);
+    let r = validate_set(
+        &desc(),
+        &awake(),
+        &patch(json!({"led.brightness": 2, "usb.name": "Desk Cam"})),
+    )
+    .unwrap_err();
+    assert_eq!(r.code, ErrorCode::Invalid);
+    assert_eq!(r.path.as_deref(), Some("usb.name"));
+    assert!(r.message.contains("alone"), "{}", r.message);
+    // nested the same; `led.brightness` 9 is out of range and sorts first, so the restart
+    // refusal wins by its rank, not by the path order
+    let r = validate_set(
+        &desc(),
+        &awake(),
+        &patch(json!({"usb": {"name": "Desk Cam"}, "led.brightness": 9})),
+    )
+    .unwrap_err();
+    assert_eq!(r.code, ErrorCode::Invalid);
+    assert_eq!(r.path.as_deref(), Some("usb.name"));
+    // the rule is generic: audio.enabled restarts the camera too
+    assert_eq!(code_of_set(&awake(), json!({"audio.enabled": false})), None);
+    assert_eq!(
+        code_of_set(
+            &awake(),
+            json!({"audio.enabled": false, "led.brightness": 1})
+        ),
+        Some(ErrorCode::Invalid)
+    );
 }
 
 #[test]

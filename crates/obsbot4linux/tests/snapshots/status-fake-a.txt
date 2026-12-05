@@ -89,6 +89,8 @@ tracking
   speed: lazy
   target.box: –
   target.detected: no
+usb
+  name: OBSBOT Tiny 2 Lite StreamCamera
 views: (none)
 zone
   area.pan: min -150° max 150°

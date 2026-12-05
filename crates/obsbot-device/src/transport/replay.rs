@@ -167,6 +167,7 @@ pub struct Replay {
     ranges: BTreeMap<u32, ControlRange>,
     usb: Option<Usb>,
     serial: Option<String>,
+    video_name: Option<String>,
     on_air: OnAir,
     pending: [u8; FRAME_SIZE],
     gone: bool,
@@ -187,6 +188,7 @@ impl Replay {
             ranges: BTreeMap::new(),
             usb: None,
             serial: None,
+            video_name: None,
             on_air: OnAir::default(),
             pending: [0; FRAME_SIZE],
             gone: false,
@@ -269,6 +271,12 @@ impl Replay {
 
     pub fn serial(mut self, serial: &str) -> Replay {
         self.serial = Some(serial.to_string());
+        self
+    }
+
+    /// The string of the video control interface ([`Transport::video_name`]).
+    pub fn video_name(mut self, name: &str) -> Replay {
+        self.video_name = Some(name.to_string());
         self
     }
 
@@ -396,6 +404,11 @@ impl Transport for Replay {
     fn usb_serial(&mut self) -> Result<Option<String>> {
         self.here()?;
         Ok(self.serial.clone())
+    }
+
+    fn video_name(&mut self) -> Result<Option<String>> {
+        self.here()?;
+        Ok(self.video_name.clone())
     }
 
     fn on_air(&mut self) -> Result<OnAir> {

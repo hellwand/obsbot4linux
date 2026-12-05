@@ -200,6 +200,38 @@ fn a_restart_write_is_answered_on_acceptance_and_then_nothing_is_sent() {
     );
 }
 
+/// #90: `usb.name` restarts the camera like `audio.enabled`. Set together with another leaf it
+/// is refused before anything is sent (the other leaf would reach a camera that is going
+/// away); set alone it is answered on acceptance, the device goes, and it comes back as a new
+/// plug-in whose state shows the name written.
+#[test]
+fn a_usb_name_is_set_alone_and_shows_after_the_restart() {
+    let d = Daemon::start();
+    let (mut c, _) = d.hello(true, &[]);
+    let skip = d.ops(A).len();
+    let r = c.set(A, json!({"usb.name": "Desk Cam", "led.brightness": 1}));
+    assert_eq!(r["error"]["code"], "invalid", "{r}");
+    assert!(
+        !d.ops(A)[skip..]
+            .iter()
+            .any(|op| matches!(op, Op::Apply(..))),
+        "nothing sent: {:?}",
+        &d.ops(A)[skip..]
+    );
+    let r = c.set(A, json!({"usb.name": "Desk Cam"}));
+    assert!(r["ok"]["rev"].is_u64(), "{r}");
+    c.event(T, |e| state_of(A)(e) && e["state"]["available"] == false)
+        .expect("gone");
+    let back = c
+        .event(T, |e| {
+            state_of(A)(e)
+                && e["state"]["available"] == true
+                && e["state"]["usb"]["name"] == "Desk Cam"
+        })
+        .expect("back with the name written");
+    assert_eq!(back["state"]["pending"], json!({}));
+}
+
 /// 4.2, 5.7 (#377): asleep the camera no longer says where a group that it does not keep is
 /// (the Tiny 2 Lite reports the sleep pose, not the last awake one). Presenting the last awake
 /// values as current would mislead a client, so the leaves are `unread` from the very state

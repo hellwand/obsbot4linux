@@ -197,6 +197,10 @@ impl<T: Transport> Transport for Checked<T> {
         self.inner.usb()
     }
 
+    fn video_name(&mut self) -> Result<Option<String>> {
+        self.inner.video_name()
+    }
+
     fn usb_serial(&mut self) -> Result<Option<String>> {
         self.inner.usb_serial()
     }

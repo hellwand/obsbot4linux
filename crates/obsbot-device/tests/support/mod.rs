@@ -176,6 +176,9 @@ pub fn recorded() -> Replay {
         .ctrl(0x009a_090a, 0)
         .ctrl(0x0098_0918, 1)
         .usb(usb())
+        // the camera's own USB name, the string of its video control interface (measured
+        // 2026-12-05)
+        .video_name("OBSBOT Tiny 2 Lite StreamCamera")
         .on_air(OnAir::default())
 }
 

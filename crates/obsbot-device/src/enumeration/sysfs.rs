@@ -144,6 +144,33 @@ pub fn usb_device(dir: &Path) -> Option<(Usb, u32)> {
     ))
 }
 
+/// The string of the video control interface (the lowest-numbered interface of class `0e`;
+/// the streaming interfaces follow it) of the USB device at `dir`: its sysfs `interface`, without the kernel's line end and
+/// otherwise as the device reports it. `None` when there is no such interface or it has no
+/// string. On the Tiny 2 Lite this is the name `usb.name` writes (measured 2026-12-05).
+pub fn video_control_name(dir: &Path) -> Option<String> {
+    let name = dir.file_name()?.to_str()?.to_string();
+    let mut video_control: Vec<(u32, PathBuf)> = fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter(|e| {
+            e.file_name()
+                .to_str()
+                .is_some_and(|n| n.starts_with(&format!("{name}:")))
+        })
+        .filter_map(|e| {
+            let p = e.path();
+            let class = attr(&p, "bInterfaceClass")?.to_lowercase();
+            let number = u32::from_str_radix(&attr(&p, "bInterfaceNumber")?, 16).ok()?;
+            (class == "0e").then_some((number, p))
+        })
+        .collect();
+    video_control.sort();
+    let (_, iface) = video_control.into_iter().next()?;
+    let text = fs::read_to_string(iface.join("interface")).ok()?;
+    Some(text.strip_suffix('\n').unwrap_or(&text).to_string())
+}
+
 /// Every USB device with a video node under `root` (normally `/sys`), sorted by USB path. One
 /// device is one entry, whatever number of video nodes it has (5.3).
 pub fn scan(root: &Path) -> Vec<UsbDevice> {

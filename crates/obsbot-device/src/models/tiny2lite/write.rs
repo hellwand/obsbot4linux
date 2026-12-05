@@ -389,6 +389,13 @@ pub fn apply(
                 })
         }
         "audio.enabled" => link.short(SHORT, &cmd::microphone(boolean(leaf, v)?), ctx),
+        "usb.name" => {
+            // no reply: the camera stores the name and restarts (measured 2026-12-05); the
+            // description lets through names the builder refuses (empty, `"`, a space at
+            // either end), and those are not sent
+            let name = v.as_str().ok_or_else(|| wrong(leaf, v))?;
+            link.short(SHORT, &built(cmd::usb_name(name))?, ctx)
+        }
         "audio.volume" => {
             let volume = u8::try_from(int(leaf, v)?).map_err(|_| wrong(leaf, v))?;
             let f = built(cmd::audio_volume(volume, link.seq()))?;

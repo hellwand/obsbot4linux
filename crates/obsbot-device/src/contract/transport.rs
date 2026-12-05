@@ -43,6 +43,10 @@ pub trait Transport: Send {
     fn usb(&mut self) -> Result<Usb>;
     /// The USB serial string from sysfs, for a model whose identity source it is. Never logged.
     fn usb_serial(&mut self) -> Result<Option<String>>;
+    /// The string of the USB video control interface (the first of class `0e`), read from
+    /// sysfs now (`interface`); `None` when the interface has none. The Tiny 2 Lite's
+    /// `usb.name` changes it and comes back with the camera's restart.
+    fn video_name(&mut self) -> Result<Option<String>>;
     /// One sample of the on-air probe on the video node with index 0.
     fn on_air(&mut self) -> Result<OnAir>;
     /// Takes the per-operation lock on the video node (5.8 `NODE_LOCK_WAIT`) and keeps it

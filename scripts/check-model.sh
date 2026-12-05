@@ -405,7 +405,10 @@ if [ -n "$VIDEO" ]; then
 	echo "observe: frames from $VIDEO"
 fi
 
-# The setting rows of one leaf: the values to write, in order.
+# The setting rows of one leaf: the values to write, in order. A string that restarts the
+# camera (the Tiny 2 Lite's `usb.name`, #90) is written as `check` and then back as the
+# snapshot shows it (the description's default when the snapshot has no name), each a restart
+# row; other strings have no setting rows.
 values_of() {
 	jq -c --arg p "$1" --argjson snap "$(leaf "$SNAP" "$1")" '.settings[$p] as $s |
         (if $s.type == "bool" and ($s.writable // [] | length) > 0 then $s.writable | map(. == "true")
@@ -413,6 +416,9 @@ values_of() {
         elif $s.type == "enum" then $s.writable
         elif $s.type == "number" then [$s.min, $s.max] | map(select(. != null))
         elif $s.type == "range" then [{min: $s.min.min, max: $s.max.max}]
+        elif $s.type == "string" and ($s.warning // [] | any(. == "restart")) then
+            (if ($snap | type) == "string" then $snap else $s.default end) as $back |
+            ["check"] + (if ($back | type) == "string" and $back != "check" then [$back] else [] end)
         else [] end) + (if $s.writable_null then [null] else [] end) | .[]' <<<"$DESC"
 }
 

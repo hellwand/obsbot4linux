@@ -71,6 +71,7 @@ fn ledger_row(leaf: &str) -> Vec<Frame> {
         "focus.region" => vec![framed_to(0x02, 0x3602)],
         "focus.position" => vec![uvc(0x009a_090a)],
         "audio.enabled" => vec![short(0x1c)],
+        "usb.name" => vec![short(0x1d)],
         "audio.volume" => vec![framed_to(0x02, 0x8102)],
         "audio.noise_reduction" => vec![short(0x0a)],
         "audio.auto_gain" => vec![short(0x17)],
@@ -119,6 +120,10 @@ fn values_of(s: &Setting) -> Vec<Value> {
             "min": bound(&s.min, Some("min")).unwrap(),
             "max": bound(&s.max, Some("max")).unwrap(),
         })],
+        SettingType::String => {
+            let longest = s.max_len.unwrap() as usize;
+            vec![json!("N"), json!("N".repeat(longest))]
+        }
         other => panic!("no boundaries for a writable {other:?}"),
     }
 }
@@ -311,7 +316,7 @@ fn every_setting_at_its_boundaries_sends_exactly_its_ledger_row() {
         .filter(|(_, s)| !s.readonly)
         .map(|(p, s)| (p.clone(), s.clone()))
         .collect();
-    assert_eq!(settings.len(), 70, "every writable leaf of 4.3 is driven");
+    assert_eq!(settings.len(), 71, "every writable leaf of 4.3 is driven");
     for (leaf, setting) in settings {
         for value in boundaries(&setting) {
             let (mut cam, log) = model(recorded());

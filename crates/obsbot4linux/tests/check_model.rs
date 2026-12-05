@@ -291,10 +291,26 @@ fn fake_a_passes_every_row_and_is_left_as_it_was() {
         (reset.result.as_str(), reset.seen.as_str()),
         ("pass", "returned")
     );
-    let last_two: Vec<&str> = rows.iter().rev().take(3).map(|r| r.path.as_str()).collect();
+    // #90: the USB name, a string that restarts the camera, is written as `check` and back as
+    // the snapshot shows it, each a restart row that waits for the device to return
+    for value in [r#""check""#, r#""OBSBOT Tiny 2 Lite StreamCamera""#] {
+        let r = row(&rows, "setting", "usb.name", value);
+        assert_eq!(
+            (r.result.as_str(), r.seen.as_str()),
+            ("pass", "returned"),
+            "{r:?}"
+        );
+    }
+    let last: Vec<&str> = rows.iter().rev().take(5).map(|r| r.path.as_str()).collect();
     assert_eq!(
-        last_two,
-        ["factory_reset", "audio.enabled", "audio.enabled"]
+        last,
+        [
+            "factory_reset",
+            "usb.name",
+            "usb.name",
+            "audio.enabled",
+            "audio.enabled"
+        ]
     );
     // asleep rows only for `asleep: unknown`; zoom.field_of_view is `ignored` and audio.volume
     // `accepted` (measured); led.blink is `ignored` because a blink written asleep sticks the
@@ -411,13 +427,17 @@ fn without_destructive_no_restart_row_reaches_the_camera() {
         "not run (--destructive)"
     );
     assert_eq!(
+        row(&rows, "setting", "usb.name", "-").result,
+        "not run (--destructive)"
+    );
+    assert_eq!(
         row(&rows, "action", "factory_reset", "-").result,
         "not run (--destructive)"
     );
     let ops = d.bus.ops(A);
     assert!(
         !ops.iter().any(|op| matches!(op,
-            Op::Apply(p, _) if p == "audio.enabled")
+            Op::Apply(p, _) if p == "audio.enabled" || p == "usb.name")
             || matches!(op, Op::Act(a, _) if a == "factory_reset")),
         "{ops:?}"
     );

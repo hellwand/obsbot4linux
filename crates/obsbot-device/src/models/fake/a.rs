@@ -230,6 +230,8 @@ pub(crate) fn shape() -> &'static Shape {
                 ("zone", Tier::Minute, false, true, None),
                 ("hand", Tier::Minute, false, true, None),
                 ("power_on", Tier::Minute, false, true, None),
+                // the USB name: a host read, also asleep, as on the Tiny 2 Lite
+                ("usb", Tier::Minute, true, true, None),
             ],
             Tier::FiveSeconds,
         );

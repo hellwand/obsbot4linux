@@ -86,6 +86,11 @@ pub const ENTRIES: &[SendEntry] = &[
     short(0x15, "measured 2026-10-31 (#97)"),
     short(0x19, "measured 2026-10-31 (#97)"),
     short(0x00, "measured 2026-10-31 (#79)"),
+    short(
+        0x1d,
+        "measured 2026-12-05 (#90: `1d 08 \"Desk Cam\"`, no reply; the camera restarts and the \
+         video interface string reads the name)",
+    ),
     // framed settings
     framed(TRACKING, 0x3b84, "capture 05, 17"),
     framed(TRACKING, 0x0cc4, "capture 11"),

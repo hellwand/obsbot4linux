@@ -44,6 +44,8 @@ pub struct Device<'a> {
     pub serial: bool,
     /// (interface number, class)
     pub interfaces: &'a [(u8, &'a str)],
+    /// (interface number, interface string)
+    pub strings: &'a [(u8, &'a str)],
     /// (videoN, index, interface number)
     pub nodes: &'a [(u32, u32, u8)],
 }
@@ -67,6 +69,10 @@ pub fn plug(root: &Path, d: &Device) {
         write(&iface.join("bInterfaceNumber"), &format!("{number:02x}\n"));
         write(&iface.join("bInterfaceClass"), &format!("{class}\n"));
     }
+    for (number, text) in d.strings {
+        let iface = dev.join(format!("{}:1.{number}", d.path));
+        write(&iface.join("interface"), &format!("{text}\n"));
+    }
     for (n, index, number) in d.nodes {
         let iface = dev.join(format!("{}:1.{number}", d.path));
         let node = iface.join(format!("video4linux/video{n}"));
@@ -85,5 +91,7 @@ pub const LITE: Device = Device {
     devnum: 7,
     serial: false,
     interfaces: &[(0, "0e"), (1, "0e"), (2, "01"), (3, "01")],
+    // the camera's own name on the video control interface (measured 2026-12-05)
+    strings: &[(0, "OBSBOT Tiny 2 Lite StreamCamera")],
     nodes: &[(2, 0, 0), (3, 1, 0)],
 };

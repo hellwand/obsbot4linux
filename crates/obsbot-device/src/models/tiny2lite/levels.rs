@@ -282,6 +282,11 @@ pub const LEVELS: &[Row] = &[
         "capture 14; measured 2026-10-24 (restart; the interface goes and returns); readback: measured 2026-11-25 (CAM-8: the interface stays away with the microphone off, also over a cold re-plug)",
     ),
     row(
+        "usb.name",
+        Level::Measured,
+        "measured 2026-12-05 (#90: `Desk Cam` and the default name written; the camera restarts, gone after 1-2 s, back after 17-18 s; readback: the string of the video control interface in sysfs)",
+    ),
+    row(
         "audio.volume",
         Level::Measured,
         "measured 2026-10-31 (#97: 30, 55, 85 read back)",

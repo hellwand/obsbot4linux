@@ -107,10 +107,10 @@ fn group(name: &str, tier: Tier, asleep: bool, leaves: &[&str]) -> Group {
 /// The poll plan of 8.8. 1 s: the status block, the on-air probe and the target (read only
 /// while the tracking mode is not `static`); the live pose at 5 s, at 1 s while a connection
 /// subscribes `pose`; 5 s: the settings readbacks; 60 s: zone, hand (its return timer in a
-/// group of its own), power-on, views;
-/// `touched`: presets. While the camera sleeps the status block and the on-air probe are
-/// read; every group but the live pose and the target keeps its values asleep (measured
-/// 2026-12-03, #377).
+/// group of its own), power-on, views, the USB name (#90, from sysfs);
+/// `touched`: presets. While the camera sleeps the status block, the on-air probe and the USB
+/// name (both host reads) are read; every group but the live pose and the target keeps its
+/// values asleep (measured 2026-12-03, #377).
 pub fn groups() -> Vec<Group> {
     let framing: Vec<&str> = FRAMING_QUERIES.iter().map(|(leaf, _)| *leaf).collect();
     let exposure_values = &crate::models::tiny2lite::decode::UVC_EXPOSURE_VALUES;
@@ -217,6 +217,9 @@ pub fn groups() -> Vec<Group> {
         ),
         group("views", Tier::Minute, false, &["views"]),
         group("presets", Tier::Touched, false, &["presets"]),
+        // a host read of sysfs, no camera traffic, so also asleep; a write of `usb.name`
+        // restarts the camera, which is then read as a new plug-in
+        group("usb", Tier::Minute, true, &["usb.name"]),
     ]
 }
 
@@ -333,7 +336,7 @@ mod tests {
         for (path, s) in &d.settings {
             assert_eq!(seen.contains_key(path), s.readback, "{path}");
         }
-        assert_eq!(seen.len(), 82);
+        assert_eq!(seen.len(), 83);
     }
 
     #[test]
@@ -347,7 +350,7 @@ mod tests {
         ] {
             assert_eq!(tier(name).tier, Tier::FiveSeconds, "{name}");
         }
-        for name in ["zone", "hand", "hand_timer", "power_on", "views"] {
+        for name in ["zone", "hand", "hand_timer", "power_on", "views", "usb"] {
             assert_eq!(tier(name).tier, Tier::Minute, "{name}");
         }
         assert_eq!(tier("presets").tier, Tier::Touched);
@@ -365,9 +368,9 @@ mod tests {
             .collect();
         assert_eq!(
             asleep,
-            ["status", "on_air"],
-            "asleep the status block and the host probe are read; the camera answered no other \
-             group in the 2026-12-03 measurement (#377), and the target never (CS-1)"
+            ["status", "on_air", "usb"],
+            "asleep the status block and the two host reads are read; the camera answered no \
+             other group in the 2026-12-03 measurement (#377), and the target never (CS-1)"
         );
         let lost: Vec<String> = groups()
             .into_iter()

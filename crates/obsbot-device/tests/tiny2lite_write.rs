@@ -443,6 +443,62 @@ fn a_value_the_builder_refuses_sends_nothing() {
     assert!(log.sent().is_empty());
 }
 
+/// #90: `usb.name` is the short command `1d <len> <ASCII>`, exactly the bytes written in the
+/// camera session of 2026-12-05: `Desk Cam`, after which the camera came back with that name,
+/// and the default name written back, which restored it (`1d 1f "OBSBOT Tiny 2 Lite
+/// StreamCamera"`). The transport pads it with zeros to the control, which ends the name.
+#[test]
+fn the_usb_name_sends_the_measured_short_command() {
+    let rows: &[(&str, &str)] = &[
+        ("Desk Cam", "1d084465736b2043616d"),
+        (
+            "OBSBOT Tiny 2 Lite StreamCamera",
+            "1d1f4f4253424f542054696e792032204c6974652053747265616d43616d657261",
+        ),
+    ];
+    for (name, bytes) in rows {
+        let (frames, data) = write("usb.name", json!(name));
+        assert_eq!(frames, [short(0x1d)], "{name}");
+        assert_eq!(data, [hex(bytes)], "{name}");
+    }
+}
+
+/// #90: names the camera must not get. Empty (never measured), longer than 31 characters (the
+/// longest name measured is the factory name; the firmware buffer's 57 was never tried and a name
+/// the USB gadget cannot take may leave the camera unreachable), outside `A-Za-z0-9 ._()-` (the
+/// camera hands the name to its USB gadget as a quoted kernel module parameter: `"`, `$`, `\`,
+/// a backtick must not get through; a camera whose gadget does not come up cannot be reached to
+/// write it back) or with a space at either end. The description lets the empty and the quoted
+/// ones through; the model sends nothing.
+#[test]
+fn a_usb_name_the_camera_must_not_get_sends_nothing() {
+    let (mut cam, log) = model(recorded());
+    for name in [
+        String::new(),
+        "N".repeat(32),
+        "Desk\u{e9}Cam".into(),
+        "Desk\"Cam".into(),
+        "Desk$Cam".into(),
+        "Desk\\Cam".into(),
+        "Desk`Cam".into(),
+        "Desk'Cam".into(),
+        " Desk Cam".into(),
+        "Desk Cam ".into(),
+    ] {
+        assert!(
+            cam.apply("usb.name", &json!(name), &Ctx::none()).is_err(),
+            "{name:?}"
+        );
+    }
+    assert!(log.sent().is_empty());
+    // the longest name still goes out, and every allowed character class does
+    cam.apply("usb.name", &json!("N".repeat(31)), &Ctx::none())
+        .unwrap();
+    assert_eq!(payloads(&log)[0].len(), 33);
+    cam.apply("usb.name", &json!("Cam_1.2 (a-b)"), &Ctx::none())
+        .unwrap();
+}
+
 #[test]
 fn a_write_on_a_gone_camera_fails_with_gone() {
     let (mut cam, _) = model(recorded().gone());

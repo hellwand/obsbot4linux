@@ -417,6 +417,13 @@ impl Transport for UsbTransport {
         }
     }
 
+    fn video_name(&mut self) -> Result<Option<String>> {
+        if !self.usb_dir.exists() {
+            return Err(CameraError::Gone);
+        }
+        Ok(sysfs::video_control_name(&self.usb_dir))
+    }
+
     fn on_air(&mut self) -> Result<OnAir> {
         if !Path::new(&self.node).exists() {
             return Err(CameraError::Gone);

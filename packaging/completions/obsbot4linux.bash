@@ -99,8 +99,9 @@ _obsbot4linux_get_paths='
     power_on.start.mode power_on.start.pose power_on.start.source presets sleep sleep.auto
     sleep.auto.enabled sleep.auto.seconds sleep.background sleep.background_mirror
     sleep.wake_zoom tracking tracking.mode tracking.profile tracking.speed tracking.target
-    tracking.target.box tracking.target.detected unread views zone zone.area zone.area.pan
-    zone.area.tilt zone.enabled zone.follow zone.return zoom zoom.factor zoom.field_of_view
+    tracking.target.box tracking.target.detected unread usb usb.name views zone zone.area
+    zone.area.pan zone.area.tilt zone.enabled zone.follow zone.return zoom zoom.factor
+    zoom.field_of_view
 '
 
 _obsbot4linux_describe_names='
@@ -124,10 +125,10 @@ _obsbot4linux_describe_names='
     power_on.start.source power_on.use_current power_on.use_preset preset.delete preset.recall
     preset.rename preset.save preset.set_mode presets sleep sleep.auto.enabled
     sleep.auto.seconds sleep.background sleep.background_mirror sleep.wake_zoom tracking.mode
-    tracking.profile tracking.speed tracking.target.box tracking.target.detected view.delete
-    view.go view.rename view.save views wake zone.area.pan zone.area.tilt zone.enabled
-    zone.follow zone.go_return zone.return zone.return_here zoom.factor zoom.field_of_view
-    zoom.move zoom.stop
+    tracking.profile tracking.speed tracking.target.box tracking.target.detected usb.name
+    view.delete view.go view.rename view.save views wake zone.area.pan zone.area.tilt
+    zone.enabled zone.follow zone.go_return zone.return zone.return_here zoom.factor
+    zoom.field_of_view zoom.move zoom.stop
 '
 
 _obsbot4linux_set_paths='
@@ -148,7 +149,8 @@ _obsbot4linux_set_paths='
     power_on.settings.image.white_balance.temperature= power_on.settings.tracking.profile=
     power_on.start.mode= sleep.auto.enabled= sleep.auto.seconds= sleep.background=
     sleep.background_mirror= sleep.wake_zoom= tracking.mode= tracking.profile= tracking.speed=
-    zone.area.pan= zone.area.tilt= zone.enabled= zone.follow= zoom.factor= zoom.field_of_view=
+    usb.name= zone.area.pan= zone.area.tilt= zone.enabled= zone.follow= zoom.factor=
+    zoom.field_of_view=
 '
 
 _obsbot4linux_actions='

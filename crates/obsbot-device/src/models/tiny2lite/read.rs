@@ -146,6 +146,15 @@ pub fn read(link: &mut Link, memory: &mut Memory, group: &str, ctx: &Ctx) -> Res
             values.insert("audio.volume".into(), volume);
             Ok(values)
         }
+        "usb" => {
+            // sysfs only, no camera traffic: the camera has no query for the name, the string
+            // of its video control interface is it (measured 2026-12-05)
+            ctx.check()?;
+            let name = link.transport().video_name()?.ok_or_else(|| {
+                CameraError::NoAnswer("the USB name: the video interface has no string".into())
+            })?;
+            Ok(Values::from([("usb.name".to_string(), json!(name))]))
+        }
         "zone" => {
             let pan_min = ask(link, TRACKING, 0x4c44, ctx)?;
             let pan_max = ask(link, TRACKING, 0x4cc4, ctx)?;

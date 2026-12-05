@@ -255,6 +255,9 @@ impl Transport for Plain {
     fn usb(&mut self) -> CamResult<Usb> {
         Err(CameraError::Gone)
     }
+    fn video_name(&mut self) -> CamResult<Option<String>> {
+        Ok(None)
+    }
     fn usb_serial(&mut self) -> CamResult<Option<String>> {
         Ok(None)
     }

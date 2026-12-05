@@ -326,6 +326,9 @@ mod tests {
         fn usb(&mut self) -> Result<Usb> {
             Err(CameraError::Gone)
         }
+        fn video_name(&mut self) -> Result<Option<String>> {
+            Ok(None)
+        }
         fn usb_serial(&mut self) -> Result<Option<String>> {
             Ok(None)
         }

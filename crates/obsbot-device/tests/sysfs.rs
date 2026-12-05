@@ -104,3 +104,45 @@ fn a_node_whose_device_is_no_usb_device_is_skipped() {
 fn no_video4linux_class_is_no_device() {
     assert!(scan(&root()).is_empty());
 }
+
+/// #90: the Tiny 2 Lite's USB name is the string of its video control interface (its first
+/// interface of class `0e`), as sysfs shows it at `<device>:1.0/interface` (measured 2026-12-05: the
+/// default name, then `Desk Cam` after the write). The streaming interface's string is not it;
+/// the kernel's line end is not part of it.
+#[test]
+fn the_video_name_is_the_string_of_the_video_control_interface() {
+    use obsbot_device::enumeration::sysfs::video_control_name;
+    let tree = root();
+    plug(&tree, &LITE);
+    let dir = scan(&tree).remove(0).dir;
+    assert_eq!(
+        video_control_name(&dir).as_deref(),
+        Some("OBSBOT Tiny 2 Lite StreamCamera")
+    );
+
+    let tree = root();
+    plug(
+        &tree,
+        &Device {
+            strings: &[(1, "Streaming"), (0, "Desk Cam")],
+            ..LITE
+        },
+    );
+    let dir = scan(&tree).remove(0).dir;
+    assert_eq!(video_control_name(&dir).as_deref(), Some("Desk Cam"));
+
+    let tree = root();
+    plug(
+        &tree,
+        &Device {
+            strings: &[(1, "Streaming")],
+            ..LITE
+        },
+    );
+    let dir = scan(&tree).remove(0).dir;
+    assert_eq!(
+        video_control_name(&dir),
+        None,
+        "no string on the control interface"
+    );
+}

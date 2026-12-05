@@ -389,6 +389,33 @@ fn restart_warnings_make_the_device_reenumerate_and_factory_reset_clears_presets
     );
 }
 
+/// #90: fake-a has the Tiny 2 Lite's USB name. As on the camera (measured 2026-12-05) a write
+/// takes the device off the bus, and it comes back as a new enumeration that reads the name
+/// written; until one is written it reads the camera's own name.
+#[test]
+fn the_usb_name_is_applied_across_a_restart() {
+    let bus = bus();
+    let before = found(&bus, "fa0a");
+    let mut cam = bus.open(&before).unwrap();
+    assert_eq!(
+        read_leaf(&mut *cam, "usb", "usb.name"),
+        json!("OBSBOT Tiny 2 Lite StreamCamera")
+    );
+    let t0 = Instant::now();
+    cam.apply("usb.name", &json!("Desk Cam"), &Ctx::none())
+        .unwrap();
+    assert!(
+        bus.scan().iter().all(|f| f.usb.path != before.usb.path),
+        "gone while it restarts"
+    );
+    assert_eq!(cam.read("usb", &Ctx::none()), Err(CameraError::Gone));
+    std::thread::sleep(fake::RESTART.saturating_sub(t0.elapsed()) + Duration::from_millis(50));
+    let after = found(&bus, "fa0a");
+    assert_ne!(after.devnum, before.devnum, "back as a new enumeration");
+    let mut cam = bus.open(&after).unwrap();
+    assert_eq!(read_leaf(&mut *cam, "usb", "usb.name"), json!("Desk Cam"));
+}
+
 #[test]
 fn check_refuses_what_the_state_does_not_allow() {
     let bus = bus();

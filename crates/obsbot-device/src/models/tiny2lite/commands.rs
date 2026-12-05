@@ -226,6 +226,40 @@ pub fn auto_gain(on: bool) -> [u8; 3] {
 pub fn microphone(on: bool) -> [u8; 3] {
     [0x1c, 0x01, on as u8]
 }
+/// The longest USB name the tool writes: 31 characters, the length of the factory name
+/// ([`USB_NAME_DEFAULT`]), the longest name written and measured (2026-12-05). The firmware
+/// buffer would take 57 (60-byte control, 2 header bytes, one NUL; Inferred), but that was never
+/// tried, and a name the camera's USB gadget cannot take may leave the camera unreachable over
+/// USB, so the tool stays within what was measured.
+pub const USB_NAME_MAX: usize = 31;
+/// The USB name the camera has until one is written (measured 2026-12-05).
+pub const USB_NAME_DEFAULT: &str = "OBSBOT Tiny 2 Lite StreamCamera";
+
+/// The USB name (the string of the video control interface): `1d <len> <ASCII>` (measured
+/// 2026-12-05: `1d 08 "Desk Cam"`). No reply; the camera stores it and restarts (gone after
+/// 1–2 s, back after 17–18 s). 1 to [`USB_NAME_MAX`] characters from `A-Z a-z 0-9 space . _ ( ) -`
+/// and no space at either end: the camera passes the name to its USB gadget as a quoted kernel
+/// module parameter, so `"`, `$`, `\` and the like stay out, and a camera whose gadget does not
+/// come up cannot be reached to undo it.
+pub fn usb_name(name: &str) -> Result<Vec<u8>> {
+    if name.is_empty() || name.len() > USB_NAME_MAX {
+        return Err(invalid("a USB name has 1-31 characters"));
+    }
+    if !name
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b" ._()-".contains(&b))
+    {
+        return Err(invalid(
+            "a USB name has letters, digits, space and ._()- only",
+        ));
+    }
+    if name.starts_with(' ') || name.ends_with(' ') {
+        return Err(invalid("a USB name does not start or end with a space"));
+    }
+    let mut out = vec![0x1d, name.len() as u8];
+    out.extend_from_slice(name.as_bytes());
+    Ok(out)
+}
 /// Second half of the exposure mode: global or face (capture 12: \`03 01 00\` / \`03 01 01\`).
 pub fn exposure_mode_select(mode: ExposureMode) -> [u8; 3] {
     [0x03, 0x01, mode.to_u8()]

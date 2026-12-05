@@ -154,6 +154,15 @@ pub fn validate_set(
     let (leaves, mut first) = split(desc, patch);
     for (path, value) in &leaves {
         let setting = &desc.settings[path];
+        // the camera restarts after this leaf: a leaf after it would reach a camera that is
+        // going away (5.6 "Restart")
+        if leaves.len() > 1 && setting.warning.contains(&Warning::Restart) {
+            first.add(
+                ErrorCode::Invalid,
+                path,
+                format!("{path} restarts the camera: set it alone"),
+            );
+        }
         if setting.readonly {
             first.add(ErrorCode::Invalid, path, format!("{path} is read-only"));
         } else if let Err((code, message)) = check_value(setting, value, Fit::Write) {

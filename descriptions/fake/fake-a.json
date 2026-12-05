@@ -1284,6 +1284,22 @@
       "readback": true,
       "no_effect": false
     },
+    "usb.name": {
+      "type": "string",
+      "label": "USB name",
+      "readonly": false,
+      "nullable": false,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "max_len": 31,
+      "ascii": true,
+      "default": "OBSBOT Tiny 2 Lite StreamCamera",
+      "settle_ms": 3000,
+      "warning": [
+        "restart"
+      ]
+    },
     "views": {
       "type": "list",
       "label": "Views",

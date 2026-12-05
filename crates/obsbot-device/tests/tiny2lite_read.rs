@@ -450,6 +450,24 @@ fn the_audio_group_takes_the_microphone_from_the_usb_interfaces() {
     );
 }
 
+/// #90: the camera has no query for its USB name; the string of its video control interface is
+/// the name it was given (measured 2026-12-05: `Desk Cam` after the write, the default name
+/// before). The read is a host read: nothing goes to the camera.
+#[test]
+fn the_usb_name_is_the_video_interface_string_and_reads_without_camera_traffic() {
+    let (mut cam, log) = model(recorded().video_name("Desk Cam"));
+    let v = cam.read("usb", &Ctx::none()).unwrap();
+    assert_eq!(v["usb.name"], json!("Desk Cam"));
+    assert!(log.sent().is_empty());
+    assert!(log.steps().is_empty(), "{:?}", log.steps());
+    // an interface without a string: the leaf is not read (`unread`), not an empty name
+    let (mut cam, _) = model(obsbot_device::transport::replay::Replay::new(2).usb(usb()));
+    assert!(matches!(
+        cam.read("usb", &Ctx::none()),
+        Err(CameraError::NoAnswer(_))
+    ));
+}
+
 #[test]
 fn an_unknown_group_is_an_error_and_sends_nothing() {
     let (mut cam, log) = model(recorded());
