@@ -249,7 +249,7 @@ pub fn whole_group(
             .ok_or_else(|| {
                 CameraError::Io(format!(
                     "not sent: {leaf} stores its group whole and takes {dependent} from the \
-                     camera's {from}, which is not known; set {from} first"
+                     camera's {from}, which is not known; set {from} first, in the same patch or in a command of its own"
                 ))
             })?;
         fill.extend(start_setting(dependent, value)?);

@@ -279,13 +279,20 @@ pub fn touched(plan: &[Group], target: Target<'_>) -> Vec<String> {
 /// anti-flicker change is lost; written before it, both read back), the `requires` paths of the
 /// description (`exposure.mode`, `image.white_balance.auto`, `focus.mode` and their
 /// `power_on.settings.*` counterparts), `exposure.mode` also before `exposure.gain`,
+/// the live leaves that fill a stored group (`exposure.region`, `exposure.compensation`,
+/// `focus.region`, `image.white_balance.temperature`) after their live modes and before the
+/// `power_on.settings.*` modes, which take them from the model's memory ([`super::write::GROUPS`]),
 /// `tracking.mode` before `framing.*`, and `sleep.auto.seconds` before `sleep.auto.enabled`, so
 /// that switching auto-sleep on in the same patch uses the new time.
-pub const FIRST: [&str; 9] = [
+pub const FIRST: [&str; 13] = [
     "exposure.anti_flicker",
     "exposure.mode",
     "image.white_balance.auto",
     "focus.mode",
+    "exposure.region",
+    "exposure.compensation",
+    "focus.region",
+    "image.white_balance.temperature",
     "power_on.settings.exposure.mode",
     "power_on.settings.image.white_balance.auto",
     "power_on.settings.focus.mode",
@@ -432,6 +439,24 @@ mod tests {
                 "{quiet} touches nothing (8.8; spec 2: no frame of our own)"
             );
         }
+    }
+
+    #[test]
+    fn a_live_leaf_of_a_group_is_written_before_the_stored_mode_that_takes_it() {
+        // the stored mode fills its group from the live leaf the patch sets (field ledger):
+        // the camera would be written the old value, or the patch refused, in the other order
+        assert_eq!(
+            order(&[
+                "power_on.settings.exposure.mode",
+                "exposure.region",
+                "exposure.mode"
+            ]),
+            [
+                "exposure.mode",
+                "exposure.region",
+                "power_on.settings.exposure.mode"
+            ]
+        );
     }
 
     #[test]

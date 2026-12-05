@@ -150,7 +150,16 @@ impl Camera for Tiny2Lite {
             leaf,
             value,
             ctx,
-        )
+        )?;
+        // a live leaf that fills a stored group: a write is as good as a read for the next
+        // `power_on.settings.*` mode of the same patch (a read updates it only on a poll)
+        if write::GROUPS
+            .iter()
+            .any(|(_, deps)| deps.iter().any(|(_, from)| *from == leaf))
+        {
+            self.memory.live.insert(leaf.to_string(), value.clone());
+        }
+        Ok(())
     }
 
     fn check(
