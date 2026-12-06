@@ -1,6 +1,6 @@
-/* obsbot4linux project page. Same layout and type as the TasmoFleet page (hellwand.github.io/tasmofleet/),
-   with its own accent: the amber of the OBSBOT Control widget. Light and dark by prefers-color-scheme.
-   Contrast of every text colour against its backgrounds is at least 4.5:1 in both modes. */
+/* obsbot4linux project page. The hellwand layout shared by every hellwand.github.io page (same base in each
+   repository, so each page deploys on its own) with this project's accent. Light and dark by
+   prefers-color-scheme; every text colour has at least 4.5:1 against its backgrounds in both modes. */
 @font-face {
   font-family: "Geist";
   font-weight: 400 700;
@@ -16,42 +16,51 @@
 
 :root {
   color-scheme: light dark;
-  --bg: #f4f5f8;
-  --surface: #fff;
-  --surface-2: #eceef3;
-  --border: #d9dde6;
-  --text: #151924;
-  --text-2: #4a5266;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --band: #eef0f3;
+  --code-bg: #f3f4f6;
+  --border: #dde1e6;
+  --border-2: #c4cad3;
+  --text: #13171c;
+  --text-2: #4a5360;
+  --ok-bg: #e3f3e8;
+  --ok-fg: #1d6b3a;
+  --warn-bg: #fbf0d9;
+  --warn-fg: #7a4b00;
+  --shadow: 0 18px 50px rgba(16, 24, 32, 0.12), 0 2px 6px rgba(16, 24, 32, 0.06);
   --accent: #b85200;
   --accent-hover: #8f4000;
   --accent-fg: #a64a00;
-  --on-accent: #fff;
-  --ok-bg: #e3f3e8;
-  --ok-fg: #1d6b3a;
-  --no-bg: #fbf0d9;
-  --no-fg: #7a4b00;
-  --shadow:
-    0 14px 44px rgba(20, 26, 44, 0.14), 0 2px 6px rgba(20, 26, 44, 0.06);
+  --on-accent: #ffffff;
+  --accent-bg: #fbefe3;
+  --accent-line: #ebc9a8;
   --font: "Geist", ui-sans-serif, system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1220;
-    --surface: #171b2b;
-    --surface-2: #1f2438;
-    --border: #2b3149;
-    --text: #e7e9f0;
-    --text-2: #a9b0c4;
+    --bg: #0b0d10;
+    --surface: #12151a;
+    --surface-2: #1a1e25;
+    --band: #0e1014;
+    --code-bg: #0f1216;
+    --border: #1e232a;
+    --border-2: #2c333c;
+    --text: #e6e8eb;
+    --text-2: #a3abb5;
+    --ok-bg: #173325;
+    --ok-fg: #8ddba6;
+    --warn-bg: #33290f;
+    --warn-fg: #f3c77a;
+    --shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
     --accent: #ff9c3d;
     --accent-hover: #ffb870;
     --accent-fg: #ffad5c;
     --on-accent: #1b1306;
-    --ok-bg: #173325;
-    --ok-fg: #8ddba6;
-    --no-bg: #33290f;
-    --no-fg: #f3c77a;
-    --shadow: 0 14px 44px rgba(0, 0, 0, 0.6);
+    --accent-bg: #22180d;
+    --accent-line: #4a3218;
   }
 }
 
@@ -60,7 +69,7 @@
 }
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 72px;
+  scroll-padding-top: 80px;
 }
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -71,8 +80,9 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 16px/1.55 var(--font);
+  font: 16px/1.6 var(--font);
   overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
 }
 img {
   max-width: 100%;
@@ -81,7 +91,7 @@ img {
 }
 a {
   color: var(--accent-fg);
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
 }
 a:hover {
   color: var(--accent-hover);
@@ -101,10 +111,14 @@ code {
   padding: 1px 5px;
   border-radius: 4px;
 }
+pre code {
+  background: none;
+  padding: 0;
+}
 .wrap {
-  max-width: 1120px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 0 16px;
+  padding: 0 24px;
 }
 .skip {
   position: absolute;
@@ -118,123 +132,208 @@ code {
   left: 8px;
 }
 
+/* Header: the hellwand mark and name, then the project. */
 .top {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
 .bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 56px;
+  gap: 12px 24px;
+  min-height: 64px;
   flex-wrap: wrap;
-  padding-top: 6px;
-  padding-bottom: 6px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+.crumb .org {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  text-decoration: none;
+}
+.crumb .org:hover {
+  color: var(--text);
+}
+.crumb .org img {
+  width: 28px;
+  height: 28px;
+}
+.crumb .sep {
+  color: var(--border-2);
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: var(--text);
   text-decoration: none;
-  font-size: 1.25rem;
+  font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 .brand:hover {
   color: var(--text);
 }
-.brand img {
-  width: 28px;
-  height: 28px;
-}
 nav {
   display: flex;
-  gap: 4px 16px;
+  align-items: center;
+  gap: 4px 22px;
   flex-wrap: wrap;
-  font-size: 14px;
+  font-size: 15px;
 }
 nav a {
   color: var(--text-2);
   text-decoration: none;
-  padding: 6px 0;
+  padding: 8px 0;
 }
 nav a:hover {
   color: var(--text);
 }
+nav a.gh {
+  padding: 8px 14px;
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  color: var(--text);
+}
+nav a.gh:hover {
+  border-color: var(--accent);
+}
 
+/* Sections; .band gives every second one a tinted background. */
 section {
-  padding: 56px 0;
+  padding: 88px 0;
 }
-.hero {
-  padding: 64px 0 40px;
-  text-align: center;
+section.band {
+  background: var(--band);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
-.eyebrow {
-  margin: 0 0 12px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--accent-fg);
+section.band + section.band {
+  border-top: 0;
 }
 h1 {
-  margin: 0 auto 16px;
-  max-width: 18ch;
-  font-size: clamp(2rem, 6vw, 3.5rem);
-  line-height: 1.08;
-  letter-spacing: -0.02em;
+  margin: 0 0 20px;
+  font-size: clamp(2.25rem, 6vw, 4.25rem);
+  line-height: 1.03;
+  letter-spacing: -0.035em;
+  font-weight: 700;
 }
 h2 {
-  margin: 0 0 8px;
-  font-size: clamp(1.5rem, 4vw, 2rem);
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+  margin: 0 0 12px;
+  font-size: clamp(1.6rem, 4vw, 2.25rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
 }
 h3,
 h2.h3 {
-  margin: 0 0 6px;
-  font-size: 1.05rem;
+  margin: 0 0 8px;
+  font-size: 1.125rem;
   line-height: 1.3;
-  letter-spacing: 0;
+  letter-spacing: -0.005em;
+}
+.h3-gap {
+  margin-top: 40px;
 }
 .lead {
-  margin: 0 auto 24px;
-  max-width: 60ch;
-  font-size: 1.15rem;
+  margin: 0 0 32px;
+  max-width: 36em;
+  font-size: 1.2rem;
+  line-height: 1.55;
   color: var(--text-2);
 }
 .sub {
-  margin: 0 0 24px;
+  margin: 0 0 32px;
   max-width: 70ch;
   color: var(--text-2);
+  font-size: 1.05rem;
 }
 .cards + .sub,
 .install + .sub,
-.enable + .sub {
-  margin: 24px 0 0;
+.enable + .sub,
+.plain + .sub,
+.after + .sub {
+  margin: 32px 0 0;
+}
+
+/* Hero */
+.hero {
+  padding: 88px 0 72px;
+}
+.hero.center {
+  text-align: center;
+}
+.hero.center h1,
+.hero.center .lead {
+  margin-left: auto;
+  margin-right: auto;
+}
+.hero.center h1 {
+  max-width: 15em;
+}
+.hero.center .cta {
+  justify-content: center;
+}
+.hero-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 64px;
+  align-items: center;
+}
+.hero-split h1 {
+  font-size: clamp(2.25rem, 5vw, 3.6rem);
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 24px;
+  padding: 6px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--accent-bg);
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--accent-fg);
+}
+.eyebrow::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .cta {
   display: flex;
   gap: 12px;
-  justify-content: center;
   flex-wrap: wrap;
-  margin: 0 0 12px;
+  margin: 0 0 16px;
 }
 .note {
-  margin: 0 0 32px;
+  margin: 0;
   font-size: 14px;
   color: var(--text-2);
 }
 .btn {
-  display: inline-block;
-  padding: 10px 20px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  background: transparent;
   color: var(--text);
   font-weight: 500;
   text-decoration: none;
@@ -247,6 +346,7 @@ h2.h3 {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
+  font-weight: 600;
 }
 .btn.primary:hover {
   background: var(--accent-hover);
@@ -254,39 +354,10 @@ h2.h3 {
   color: var(--on-accent);
 }
 
-/* The two things you get, side by side under the hero text. */
-.pair {
-  list-style: none;
-  margin: 0 auto 40px;
-  padding: 0;
-  max-width: 920px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  text-align: left;
-}
-.pair li {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-top: 3px solid var(--accent);
-  border-radius: 10px;
-  padding: 20px;
-  min-width: 0;
-}
-.pair p {
-  margin: 0;
-  color: var(--text-2);
-  font-size: 0.95rem;
-}
-.name {
-  display: block;
-  font-weight: 500;
-  color: var(--text-2);
-  font-size: 0.95rem;
-}
-
+/* Screenshots */
 .shot {
   margin: 0;
+  min-width: 0;
 }
 .shot img {
   border: 1px solid var(--border);
@@ -295,121 +366,165 @@ h2.h3 {
   background: var(--surface);
 }
 .shot figcaption {
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 14px;
   color: var(--text-2);
 }
-.hero-shot {
-  max-width: 920px;
-  margin: 0 auto;
+.frame {
+  max-width: 1080px;
+  margin: 56px auto 0;
+  padding: 12px 12px 0;
+  border: 1px solid var(--accent-line);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--accent-bg);
 }
+.frame img {
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  box-shadow: none;
+}
+.hero:has(.frame) {
+  padding-bottom: 0;
+}
+
+/* A strip of short facts under the hero. */
+.facts {
+  list-style: none;
+  margin: 0 auto;
+  padding-top: 28px;
+  padding-bottom: 28px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 24px;
+}
+.facts strong {
+  display: block;
+  font-size: 15px;
+}
+.facts span {
+  font-size: 14px;
+  color: var(--text-2);
+}
+.facts-band {
+  background: var(--band);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
 .grid2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  gap: 20px;
 }
 
+/* Cards */
 .cards {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 20px;
 }
 .cards li,
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 20px;
+  border-radius: 16px;
+  padding: 28px;
   min-width: 0;
+}
+.cards li.wide,
+.card.wide {
+  grid-column: 1 / -1;
+}
+.cards li.wide p,
+.card.wide p {
+  max-width: 75ch;
 }
 .cards p,
 .card p {
   margin: 0;
   color: var(--text-2);
-  font-size: 0.95rem;
+  font-size: 0.97rem;
 }
 .card p + p,
 .card pre + p,
-.card p + pre {
-  margin-top: 10px;
+.card p + pre,
+.card h3 + pre {
+  margin-top: 12px;
+}
+.ico {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin-bottom: 16px;
+  color: var(--accent-fg);
+}
+pre {
+  margin: 0;
+  padding: 16px 18px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-x: auto;
+  font-size: 13.5px;
+  line-height: 1.7;
 }
 .card pre {
-  margin: 0;
-  padding: 12px;
-  background: var(--surface-2);
-  border-radius: 8px;
-  overflow-x: auto;
-  font-size: 13px;
-  line-height: 1.5;
+  margin-top: 4px;
 }
-.card pre code,
-pre.ver code,
-pre.cli code {
-  background: none;
-  padding: 0;
+.tag {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  vertical-align: middle;
 }
-.table-wrap + .card,
-.grid2 + .card,
-.levels + .card,
-.install + .sub + .card,
-.enable + .grid2,
-.cli + .grid2 {
-  margin-top: 24px;
-}
-.after + .sub {
-  margin: 24px 0 0;
-}
-/* The support levels under the support table. */
-.plain.levels {
-  margin-top: 16px;
+.callout {
+  margin: 28px 0 0;
+  padding: 18px 22px;
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-line);
+  border-radius: 14px;
+  max-width: 80ch;
 }
 .plain {
   margin: 0;
-  padding-left: 1.1em;
+  padding-left: 1.2em;
+  max-width: 72ch;
   color: var(--text-2);
-  font-size: 0.95rem;
 }
 .plain li + li {
-  margin-top: 6px;
+  margin-top: 8px;
+}
+.plain strong {
+  color: var(--text);
+}
+.digest {
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 
-/* The VER line; the release stamp rewrites it (and the latest-release text above it). The command
-   line examples share its block. */
-pre.ver,
-pre.cli {
-  margin: 0 0 24px;
-  padding: 12px 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  border-radius: 8px;
-  overflow-x: auto;
-  font-size: 14px;
-}
-pre.cli {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
+/* Tables */
 .table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--surface);
 }
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.95rem;
+  font-size: 0.97rem;
 }
 th,
 td {
   text-align: left;
-  padding: 12px 16px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
@@ -441,23 +556,24 @@ tbody td {
   color: var(--ok-fg);
 }
 .status.no {
-  background: var(--no-bg);
-  color: var(--no-fg);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
 }
 
+/* Links */
 .links {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 .links li {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 14px 18px;
+  border-radius: 14px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
 }
@@ -469,9 +585,63 @@ tbody td {
   color: var(--text-2);
 }
 
+/* More from hellwand: the sister projects, each with its own colour. */
+.more {
+  padding: 64px 0;
+  border-top: 1px solid var(--border);
+}
+.more h2 {
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: var(--text-2);
+  letter-spacing: 0;
+  margin-bottom: 20px;
+}
+.more ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+}
+.more a {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+.more a:hover {
+  border-color: var(--border-2);
+  color: var(--text);
+}
+.more a::after {
+  content: "→";
+  margin-left: auto;
+  color: var(--text-2);
+}
+.more i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.more strong {
+  display: block;
+}
+.more small {
+  font-size: 14px;
+  color: var(--text-2);
+}
+
 footer {
   border-top: 1px solid var(--border);
-  padding: 32px 0 48px;
+  padding: 40px 0 56px;
   font-size: 14px;
   color: var(--text-2);
 }
@@ -479,7 +649,17 @@ footer p {
   margin: 0 0 8px;
   max-width: 80ch;
 }
+footer .org-line {
+  color: var(--text);
+  font-weight: 500;
+}
 
+@media (max-width: 900px) {
+  .hero-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 48px;
+  }
+}
 @media (max-width: 760px) {
   /* The nav wraps to a second row here; a sticky two-row header would cover the headings. */
   .top {
@@ -488,39 +668,143 @@ footer p {
   html {
     scroll-padding-top: 0;
   }
-  /* Six nav links on one row at 375 px. Long commands keep scrolling inside their block. */
-  nav {
-    gap: 4px 12px;
+  .wrap {
+    padding: 0 16px;
   }
-  .grid2,
-  .pair {
+  nav {
+    gap: 4px 14px;
+    font-size: 14px;
+  }
+  .grid2 {
     grid-template-columns: minmax(0, 1fr);
   }
   section {
-    padding: 40px 0;
+    padding: 56px 0;
   }
   .hero {
-    padding: 40px 0 24px;
+    padding: 48px 0 48px;
   }
-  /* Four columns in the support table: it fits at 375 px and scrolls in its frame below. */
+  .cards li,
+  .card {
+    padding: 22px;
+  }
   th,
   td {
-    padding: 8px;
+    padding: 10px 12px;
   }
 }
-
 @media print {
   .top {
     position: static;
   }
   nav,
   .cta,
-  .skip {
+  .skip,
+  .more {
     display: none;
   }
   .cards li,
   .card,
   .links li {
     break-inside: avoid;
+  }
+}
+
+/* obsbot4linux: the two tools under the hero. */
+.pair {
+  list-style: none;
+  margin: 64px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.pair li {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: 16px;
+  padding: 28px;
+  min-width: 0;
+}
+.pair p {
+  margin: 0;
+  color: var(--text-2);
+}
+.name {
+  display: block;
+  font-weight: 500;
+  color: var(--text-2);
+  font-size: 0.95rem;
+}
+
+/* The VER line; the release stamp rewrites it (and the latest-release text above it). The command
+   line examples share its block. */
+pre.ver,
+pre.cli {
+  margin: 0 0 28px;
+  border-left: 3px solid var(--accent);
+  font-size: 14px;
+}
+pre.cli {
+  margin: 0;
+  font-size: 13.5px;
+}
+.table-wrap + .card,
+.grid2 + .card,
+.levels + .card,
+.install + .sub + .card,
+.enable + .grid2,
+.cli + .grid2 {
+  margin-top: 24px;
+}
+.plain.levels {
+  margin-top: 20px;
+}
+.card .plain {
+  padding-left: 1.1em;
+  font-size: 0.97rem;
+}
+
+/* Firmware: the risk is the first thing the section says. */
+.risk {
+  padding: 40px;
+  border: 1px solid var(--warn-line);
+  border-radius: 20px;
+  background: var(--warn-bg);
+}
+.risk .sub,
+.risk p {
+  color: var(--text);
+  max-width: 75ch;
+}
+.risk-tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-weight: 600;
+  color: var(--warn-fg) !important;
+}
+.risk-tag .ico {
+  margin: 0;
+  width: 20px;
+  height: 20px;
+  color: var(--warn-fg);
+}
+:root {
+  --warn-line: #ecd29a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --warn-line: #4a3a18;
+  }
+}
+@media (max-width: 760px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .risk {
+    padding: 24px;
   }
 }
