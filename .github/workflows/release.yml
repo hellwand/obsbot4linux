@@ -296,11 +296,11 @@ jobs:
           - runner: ubuntu-26.04
             arch: x86_64
             # Arch Linux, daily image, pinned by digest
-            arch_image: archlinux/archlinux@sha256:e7bf114051509ad3685782e27382fddf9d05f30777b8b882ff1a139aa337ad74
+            arch_image: archlinux/archlinux@sha256:1b2a9bffe7068f1fdfddec3e2db27dbfe760114209cf4821c32c00d3baab1f13
           - runner: ubuntu-26.04-arm
             arch: aarch64
             # Arch Linux ARM (menci/archlinuxarm, daily multi-arch), pinned by digest
-            arch_image: menci/archlinuxarm@sha256:2d237f42097a1406ac2a56d3427989a1384cf7ff36a35250f10a427e419e97ad
+            arch_image: menci/archlinuxarm@sha256:f5edd8707752fd532f03cf6e6a6711d69a551acd3495ccf2522f8875bc971a3b
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
