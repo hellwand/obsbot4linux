@@ -1,30 +1,38 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
-  "timezone": "Europe/Berlin",
-  "schedule": ["* 0-5 * * 1"],
-  "dependencyDashboard": {
-    "enabled": true
-  },
-  "automerge": false,
-  "enabledManagers": ["cargo", "github-actions", "custom.regex"],
+  "extends": [
+    "github>nofuturekid/repo-standards"
+  ],
+  "enabledManagers": [
+    "cargo",
+    "github-actions",
+    "custom.regex"
+  ],
   "lockFileMaintenance": {
     "enabled": true,
-    "schedule": ["* 0-5 1-7 * 1"]
+    "schedule": [
+      "* 0-5 1-7 * 1"
+    ]
   },
   "customManagers": [
     {
       "customType": "regex",
       "description": "Container images pinned by digest in the release workflow (arch_image keys)",
-      "managerFilePatterns": ["/^\\.github/workflows/release\\.yml$/"],
-      "matchStrings": ["arch_image:\\s*(?<depName>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"],
+      "managerFilePatterns": [
+        "/^\\.github/workflows/release\\.yml$/"
+      ],
+      "matchStrings": [
+        "arch_image:\\s*(?<depName>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
       "datasourceTemplate": "docker",
       "currentValueTemplate": "latest"
     },
     {
       "customType": "regex",
       "description": "Tools installed with cargo install --locked in the release workflow",
-      "managerFilePatterns": ["/^\\.github/workflows/release\\.yml$/"],
+      "managerFilePatterns": [
+        "/^\\.github/workflows/release\\.yml$/"
+      ],
       "matchStrings": [
         "cargo install --locked (?<depName>[a-z0-9_-]+)@(?<currentValue>[0-9][0-9.]*)"
       ],
@@ -34,38 +42,54 @@
   ],
   "packageRules": [
     {
-      "matchManagers": ["cargo"],
-      "matchUpdateTypes": ["minor", "patch"],
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
       "groupName": "cargo minor and patch",
       "groupSlug": "cargo-minor-patch"
     },
     {
-      "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
-      "groupName": "github-actions minor and patch",
-      "groupSlug": "github-actions-minor-patch"
-    },
-    {
-      "matchManagers": ["custom.regex"],
-      "matchDatasources": ["docker"],
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
       "groupName": "container images",
       "groupSlug": "container-images"
     },
     {
-      "matchManagers": ["custom.regex"],
-      "matchDatasources": ["crate"],
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDatasources": [
+        "crate"
+      ],
       "groupName": "release tooling",
       "groupSlug": "release-tooling"
     },
     {
       "description": "The ubuntu container image of the release binary job sets the glibc floor (2.34) the README promises and the release check enforces: digest updates only, never a major or minor version change.",
-      "matchManagers": ["github-actions"],
-      "matchDepNames": ["ubuntu"],
-      "matchUpdateTypes": ["major", "minor"],
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "ubuntu"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
       "enabled": false
     },
     {
-      "matchUpdateTypes": ["major"],
+      "matchUpdateTypes": [
+        "major"
+      ],
       "groupName": null
     }
   ]
